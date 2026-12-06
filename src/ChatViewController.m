@@ -3061,14 +3061,38 @@ didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> 
     NSString *path = [AttachmentStore pathForFile:att[@"file"] conversation:cid];
 
     if ([kind isEqualToString:@"text"]) {
+        // A request can never carry more than kForceMaxContextChars characters (see buildTurns), so only that much of a big file
+        // is read: loading a 50-million-character text (a source ZIP, a log) whole, then copying it twice more, used up the
+        // memory of the app and the system closed it the moment the message was sent.
+        static const unsigned long long kMaxReadBytes = 16ULL * 1024ULL * 1024ULL;
         NSString *content = nil;
+        BOOL cut = NO;
+        unsigned long long fullBytes = 0;
         if (path) {
-            NSData *mapped = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
-            if (mapped.length > 0) {
-                content = [[NSString alloc] initWithData:mapped encoding:NSUTF8StringEncoding];
-                if (!content) content = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+            @autoreleasepool {
+                NSFileHandle *handle = [NSFileHandle fileHandleForReadingAtPath:path];
+                NSData *data = nil;
+                @try {
+                    fullBytes = [handle seekToEndOfFile];
+                    [handle seekToFileOffset:0];
+                    data = [handle readDataOfLength:(NSUInteger)MIN(fullBytes, kMaxReadBytes)];
+                } @catch (NSException *exception) {
+                    [DiagnosticLog log:@"attachment read failed: %@", exception.reason];
+                }
+                [handle closeFile];
+                cut = fullBytes > kMaxReadBytes;
+                // The cut may land inside a multi-byte character: step back up to three bytes until the rest decodes.
+                for (NSUInteger drop = 0; drop <= 3 && data.length > drop && !content; drop++) {
+                    content = [[NSString alloc] initWithBytes:data.bytes length:data.length - drop encoding:NSUTF8StringEncoding];
+                    if (content && drop > 0) cut = YES;
+                }
+                if (content.length == 0) content = nil;
             }
         }
+        if (content && cut) {
+            content = [content stringByAppendingFormat:@"\n[The file is longer (%.1f MB); the rest is not included]", fullBytes / 1048576.0];
+        }
+        [DiagnosticLog log:@"attachment text: %@ chars=%lu bytes=%llu", name, (unsigned long)content.length, fullBytes];
         NSString *text = content.length > 0
             ? [NSString stringWithFormat:@"[Attached file: %@]\n%@", name, content]
             : [NSString stringWithFormat:@"[Attached file unavailable: %@]", name];
@@ -3426,6 +3450,11 @@ static NSString *const kDeniedModelsKey = @"deniedGeminiModels";
             [DiagnosticLog log:@"generated image could not be stored: %@", errorKey ?: @"unknown"];
         }
     };
+    stream.onLiveUsage = ^(long long inputTokens, long long outputTokens) {
+        ChatViewController *me = weakSelf;
+        if (!me || me.stream != weakStream) return;
+        [me callJS:@"tokens" args:@[@(inputTokens), @(outputTokens), @NO]];
+    };
     stream.onUsage = ^(long long inputTokens, long long outputTokens) {
         ChatViewController *me = weakSelf;
         if (!me || me.stream != weakStream) return;
@@ -3440,6 +3469,8 @@ static NSString *const kDeniedModelsKey = @"deniedGeminiModels";
         [me streamFinishedWithError:error status:status detail:detail];
     };
     [stream start];
+    // Until the provider reports its own count, show an estimate of the input (about 3.5 characters a token).
+    [self callJS:@"tokens" args:@[@((long long)(([self totalTextChars:turns] + system.length) / 3.5)), @0, @YES]];
 }
 
 - (void)streamFinishedWithError:(GeminiStreamError)error status:(NSInteger)status detail:(NSString *)detail {

@@ -1,3 +1,14 @@
+ClaudeMini 0.8.0-40 (beta): ZIP send crash, key text, tokens while thinking
+- Sending a message with a big ZIP (14 MB of source) closed the app. The text taken out of the ZIP can be tens of millions of
+  characters and the send path loaded all of it and copied it twice more; now at most 16 MB of an attachment's text is read
+  (a request cannot carry more than 4 million characters anyway), with a note when the file is longer. The cause was not seen
+  in a crash report, so this is the most likely one (memory), not a certainty. The log now has a line "attachment text:".
+- Claude key screen: "Bạn chưa có key? Mua ngay tại https://www.nhubcode.io.vn/ chỉ với 7K." and the link opens that site.
+  The two other texts that sent people to console.anthropic.com now say www.nhubcode.io.vn.
+- While the AI is thinking, the line next to "Thinking" shows the tokens used so far ("Đang suy nghĩ · ~1.2K token"); the
+  provider's own count replaces the estimate as soon as it arrives, and the number stays in "Thought for N s · 3.4K token".
+Not compiled and not tested on a device.
+
 ClaudeMini 0.8.0-39 (beta): the AI can create and send files
 - The AI can now make files on request: Word (.docx), Excel (.xlsx), PowerPoint (.pptx), ZIP, and any text or code file
   (txt, md, csv, json, html, py, swift ...). It writes a marked block in its reply ([[[file: name.ext]]] ... [[[/file]]]);

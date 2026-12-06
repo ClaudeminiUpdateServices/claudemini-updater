@@ -17,6 +17,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (copy, nonatomic, nullable) void (^onThought)(NSString *text);
 @property (copy, nonatomic, nullable) void (^onImage)(NSData *data, NSString *mimeType);
 @property (copy, nonatomic, nullable) void (^onUsage)(long long inputTokens, long long outputTokens);
+@property (copy, nonatomic, nullable) void (^onLiveUsage)(long long inputTokens, long long outputTokens);
 @property (copy, nonatomic, nullable) void (^onFinish)(GeminiStreamError error, NSInteger httpStatus, NSString * _Nullable detail);
 
 - (void)start;

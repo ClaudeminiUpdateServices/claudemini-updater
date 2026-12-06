@@ -372,7 +372,7 @@ typedef NS_ENUM(NSInteger, StatusKind) {
 }
 
 - (void)helpTapped {
-    NSURL *url = [NSURL URLWithString:(self.provider == AIProviderClaude) ? @"https://console.anthropic.com/settings/keys"
+    NSURL *url = [NSURL URLWithString:(self.provider == AIProviderClaude) ? @"https://www.nhubcode.io.vn/"
                                                                          : @"https://aistudio.google.com/apikey"];
     [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
 }

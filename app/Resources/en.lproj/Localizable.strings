@@ -74,11 +74,11 @@
 "placeholder_gemini" = "Paste API key (AIza...)";
 "placeholder_claude" = "Paste API key (sk-ant-...)";
 "get_key_gemini" = "No key yet? Get one for free at aistudio.google.com";
-"get_key_claude" = "No key yet? Create one at console.anthropic.com";
+"get_key_claude" = "No key yet? Buy one now at https://www.nhubcode.io.vn/ for just 7K.";
 "api_key_gemini" = "Gemini API key";
 "api_key_claude" = "Claude API key";
 "keys_header" = "API keys";
-"keys_footer" = "You can use one or both. Gemini has a free tier. Claude is billed by usage and needs credit added at console.anthropic.com; a Claude Pro/Max subscription is a separate product and does not include API access.";
+"keys_footer" = "You can use one or both. Gemini has a free tier. Claude is billed by usage and needs credit added at www.nhubcode.io.vn; a Claude Pro/Max subscription is a separate product and does not include API access.";
 "system_prompt_title" = "Instructions for the AI";
 "system_prompt_set" = "Set";
 "system_prompt_unset" = "Not set";
@@ -91,7 +91,7 @@
 "models_group_gemini_other" = "Gemini · may need billing or be limited";
 "models_group_claude" = "Claude · billed by usage";
 "models_no_key" = "No API key yet. Add one in Settings.";
-"err_no_credit" = "Your Claude API account has no credit. Add credit at console.anthropic.com (Plans & Billing) and try again.";
+"err_no_credit" = "Your Claude API account has no credit. Add credit at www.nhubcode.io.vn and try again.";
 "err_no_key_for_provider" = "There is no %@ API key yet. Add one in History › Settings, or choose another model.";
 "reply_truncated" = "*(The reply was cut off because it reached the length limit.)*";
 "chat_prompt_title" = "Instructions for this chat";

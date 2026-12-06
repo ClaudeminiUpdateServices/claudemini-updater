@@ -493,9 +493,35 @@
     return inner;
   }
 
+  // Tokens used so far, shown beside "Thinking". The provider's own numbers are used when they have arrived; until then the
+  // input is the app's estimate and the output is estimated from the reasoning text received (about 3.5 characters a token).
+  function formatTokens(n) {
+    n = Math.max(0, Math.round(n));
+    if (n < 1000) { return String(n); }
+    if (n < 10000) { return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K'; }
+    return Math.round(n / 1000) + 'K';
+  }
+
+  function tokenText(th) {
+    var input = th.tokIn || th.tokInEstimate || 0;
+    var output = th.tokOut || Math.round(((th.text || '').length) / 3.5);
+    var total = input + output;
+    if (total <= 0) { return ''; }
+    var approx = !(th.tokIn && th.tokOut);
+    return (approx ? '~' : '') + formatTokens(total) + ' ' + (S.tokenWord || 'token');
+  }
+
+  function updateThinkTokens(th) {
+    if (!th || th.done) { return; }
+    var t = tokenText(th);
+    var label = t ? (S.thinking + ' \u00b7 ' + t) : S.thinking;
+    if (th.a.textContent !== label) { th.a.textContent = label; }
+  }
+
   function feedThought(th, s) {
     if (!th || th.done || !s) { return; }
     th.text += s;
+    updateThinkTokens(th);
     var paragraphs = th.text.split(/\n{2,}/);
     var shown = 0;
     for (var i = 0; i < paragraphs.length; i++) {
@@ -544,6 +570,8 @@
       return;
     }
     var label = (S.thoughtFor || S.thoughtShort).replace('%d', secs);
+    var tokens = tokenText(th);
+    if (tokens) { label += ' \u00b7 ' + tokens; }
     th.b.textContent = label;
     th.root.className += ' is-done';
     th.a.setAttribute('aria-hidden', 'true');
@@ -730,6 +758,19 @@
         return;
       }
       finalizeEnd(c, finalText);
+    },
+
+    // Token counts for the reply being written: what the provider has reported (0 = not yet) and the app's estimate of the input.
+    tokens: function (inputTokens, outputTokens, inputEstimate) {
+      if (!current || !current.row) { return; }
+      var th = current.row._thinking;
+      if (!th) { return; }
+      if (inputEstimate) { th.tokInEstimate = Number(inputTokens) || 0; }
+      else {
+        if (Number(inputTokens) > 0) { th.tokIn = Number(inputTokens); }
+        if (Number(outputTokens) > 0) { th.tokOut = Number(outputTokens); }
+      }
+      updateThinkTokens(th);
     },
 
     notice: function (msg) { toast(msg); },

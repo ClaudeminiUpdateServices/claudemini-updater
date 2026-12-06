@@ -74,11 +74,11 @@
 "placeholder_gemini" = "Dán API key (AIza...)";
 "placeholder_claude" = "Dán API key (sk-ant-...)";
 "get_key_gemini" = "Chưa có key? Lấy miễn phí tại aistudio.google.com";
-"get_key_claude" = "Chưa có key? Tạo tại console.anthropic.com";
+"get_key_claude" = "Bạn chưa có key? Mua ngay tại https://www.nhubcode.io.vn/ chỉ với 7K.";
 "api_key_gemini" = "API key Gemini";
 "api_key_claude" = "API key Claude";
 "keys_header" = "API key";
-"keys_footer" = "Bạn có thể dùng một hoặc cả hai. Gemini có gói miễn phí. Claude tính phí theo mức dùng và cần nạp credit tại console.anthropic.com; gói Claude Pro/Max là sản phẩm riêng, không cấp quyền dùng API.";
+"keys_footer" = "Bạn có thể dùng một hoặc cả hai. Gemini có gói miễn phí. Claude tính phí theo mức dùng và cần nạp credit tại www.nhubcode.io.vn; gói Claude Pro/Max là sản phẩm riêng, không cấp quyền dùng API.";
 "system_prompt_title" = "Chỉ dẫn cho AI";
 "system_prompt_set" = "Đã đặt";
 "system_prompt_unset" = "Chưa đặt";
@@ -91,7 +91,7 @@
 "models_group_gemini_other" = "Gemini · có thể cần trả phí hoặc bị giới hạn";
 "models_group_claude" = "Claude · tính phí theo mức dùng";
 "models_no_key" = "Chưa có API key nào. Hãy thêm key trong Cài đặt.";
-"err_no_credit" = "Tài khoản Claude API chưa có credit. Hãy nạp tiền tại console.anthropic.com (mục Plans & Billing) rồi thử lại.";
+"err_no_credit" = "Tài khoản Claude API chưa có credit. Hãy nạp tiền tại www.nhubcode.io.vn rồi thử lại.";
 "err_no_key_for_provider" = "Chưa có API key %@. Hãy thêm key trong Lịch sử › Cài đặt, hoặc chọn model khác.";
 "reply_truncated" = "*(Câu trả lời bị cắt vì đạt giới hạn độ dài.)*";
 "chat_prompt_title" = "Chỉ dẫn cho cuộc trò chuyện này";

@@ -531,6 +531,7 @@ didReceiveResponse:(NSURLResponse *)response
         self.inputTokenUsage = MAX(self.inputTokenUsage, [usage[@"promptTokenCount"] longLongValue]);
         long long output = [usage[@"candidatesTokenCount"] longLongValue] + [usage[@"thoughtsTokenCount"] longLongValue];
         self.outputTokenUsage = MAX(self.outputTokenUsage, output);
+        if (self.onLiveUsage) self.onLiveUsage(self.inputTokenUsage, self.outputTokenUsage);
     }
     NSDictionary *errorObject = [chunk[@"error"] isKindOfClass:[NSDictionary class]] ? chunk[@"error"] : nil;
     if (errorObject) {

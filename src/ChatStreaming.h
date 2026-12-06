@@ -37,6 +37,8 @@ static NSString *const kStreamEndedEarlyMarker  = @"__STREAM_ENDED_EARLY__";    
 @property (copy, nonatomic) void (^onThought)(NSString *text);   // a piece of the model's reasoning summary, when the provider sends one
 @property (copy, nonatomic) void (^onImage)(NSData *data, NSString *mimeType);
 @property (copy, nonatomic) void (^onUsage)(long long inputTokens, long long outputTokens);
+// The same numbers while the reply is still coming in (what the provider has reported so far; the chat shows it under "Thinking").
+@property (copy, nonatomic) void (^onLiveUsage)(long long inputTokens, long long outputTokens);
 @property (copy, nonatomic) void (^onFinish)(GeminiStreamError error, NSInteger httpStatus, NSString *detail);
 
 - (void)start;

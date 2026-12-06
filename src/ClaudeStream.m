@@ -520,6 +520,7 @@ didReceiveResponse:(NSURLResponse *)response
                         + [usage[@"cache_read_input_tokens"] longLongValue];
         self.inputTokenUsage = MAX(self.inputTokenUsage, input);
         self.outputTokenUsage = MAX(self.outputTokenUsage, [usage[@"output_tokens"] longLongValue]);
+        if (self.onLiveUsage) self.onLiveUsage(self.inputTokenUsage, self.outputTokenUsage);
     } else if ([type isEqualToString:@"content_block_delta"]) {
         NSDictionary *delta = [event[@"delta"] isKindOfClass:[NSDictionary class]] ? event[@"delta"] : nil;
         NSString *text = [delta[@"text"] isKindOfClass:[NSString class]] ? delta[@"text"] : nil;
@@ -538,6 +539,7 @@ didReceiveResponse:(NSURLResponse *)response
         NSDictionary *usage = [event[@"usage"] isKindOfClass:[NSDictionary class]] ? event[@"usage"] : nil;
         if ([delta[@"stop_reason"] isKindOfClass:[NSString class]]) self.stopReason = delta[@"stop_reason"];
         self.outputTokenUsage = MAX(self.outputTokenUsage, [usage[@"output_tokens"] longLongValue]);
+        if (self.onLiveUsage) self.onLiveUsage(self.inputTokenUsage, self.outputTokenUsage);
     } else if ([type isEqualToString:@"error"]) {
         NSDictionary *err = [event[@"error"] isKindOfClass:[NSDictionary class]] ? event[@"error"] : nil;
         self.inStreamErrorType = [err[@"type"] isKindOfClass:[NSString class]] ? err[@"type"] : @"api_error";
