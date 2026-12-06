@@ -6,6 +6,8 @@
 #import "Theme.h"
 #import "KeyStore.h"
 #import "GoogleAuth.h"
+#import "FileBlocks.h"
+#import "ImageGenerator.h"
 #import "GeminiClient.h"
 #import "GeminiStream.h"
 #import "ClaudeClient.h"
@@ -1798,6 +1800,9 @@ static const CGFloat kDrawerWidthRatio = 0.62;
                                           @"edit": L(@"edit"),
                                           @"save": L(@"save_reply"),
                                           @"share": L(@"share_image"),
+                                          @"openFile": L(@"open_file"),
+                                          @"makingFile": L(@"making_file"),
+                                          @"makingImage": L(@"making_image"),
                                           @"thinking": ([AppSettings reasoningLevel] >= AIReasoningLevelHigh) ? @"Đang suy luận sâu…" : @"Đang xử lý…",
                                           @"thoughtFor": L(@"thought_for"),
                                           @"thoughtShort": L(@"thought_short") }]];
@@ -1812,7 +1817,7 @@ static const CGFloat kDrawerWidthRatio = 0.62;
         NSString *name = [att[@"name"] isKindOfClass:[NSString class]] ? att[@"name"] : @"";
         NSString *thumb = [kind isEqualToString:@"image"] ? [AttachmentStore thumbnailDataURIForAttachment:att conversation:cid] : @"";
         NSString *attachmentId = [att[@"id"] isKindOfClass:[NSString class]] ? att[@"id"] : @"";
-        [out addObject:@{ @"id": attachmentId, @"kind": kind, @"name": name, @"thumb": thumb }];
+        [out addObject:@{ @"id": attachmentId, @"kind": kind, @"name": name, @"thumb": thumb, @"bytes": [att[@"bytes"] isKindOfClass:[NSNumber class]] ? att[@"bytes"] : @0 }];
     }
     return out;
 }
@@ -1889,10 +1894,80 @@ static const CGFloat kDrawerWidthRatio = 0.62;
         if ([text isKindOfClass:[NSString class]] && text.length > 0) [self offerExportForText:text];
     } else if ([type isEqualToString:@"image"]) {
         [self showImageForAttachmentId:body[@"id"]];
+    } else if ([type isEqualToString:@"shareFile"]) {
+        [self shareFileForAttachmentId:body[@"id"]];
     } else if ([type isEqualToString:@"shareImage"]) {
         [self shareImageForAttachmentId:body[@"id"]];
     } else if ([type isEqualToString:@"jserror"]) {
         [DiagnosticLog log:@"page script error: %@ (line %@)", ClippedForLog(body[@"message"]), body[@"line"] ?: @"?"];
+    }
+}
+
+// Pictures asked for with [[[image]]] blocks: made one after another; each one is added to the reply it belongs to.
+- (void)runImageJobs:(NSArray *)jobs {
+    NSMutableDictionary *conversation = self.conversation;
+    NSString *cid = conversation[@"id"];
+    NSMutableArray *messages = conversation[@"messages"];
+    NSUInteger messageIndex = messages.count > 0 ? messages.count - 1 : NSNotFound;   // the reply that was just stored
+    if (messageIndex == NSNotFound) return;
+    NSString *chatModel = self.model;
+    NSMutableArray *queue = [jobs mutableCopy];
+    __weak typeof(self) weakSelf = self;
+    __block void (^next)(void) = nil;
+    next = ^{
+        ChatViewController *me = weakSelf;
+        if (!me || queue.count == 0) { next = nil; return; }
+        NSDictionary *job = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        if (me.conversation == conversation) [me callJS:@"notice" args:@[@"Đang tạo ảnh…"]];
+        [ImageGenerator generateWithPrompt:job[@"prompt"] size:job[@"size"] chatModel:chatModel completion:^(NSData *data, NSString *errorText) {
+            ChatViewController *self2 = weakSelf;
+            if (!self2) { next = nil; return; }
+            BOOL visible = self2.conversation == conversation;
+            if (data.length > 0) {
+                NSString *errorKey = nil;
+                NSDictionary *att = [AttachmentStore importImageData:data name:@"generated-image.jpg" conversation:cid errorKey:&errorKey];
+                if (att && messageIndex < messages.count) {
+                    NSMutableDictionary *message = messages[messageIndex];
+                    NSMutableArray *list = [message[@"attachments"] isKindOfClass:[NSArray class]] ? [message[@"attachments"] mutableCopy] : [NSMutableArray array];
+                    [list addObject:att];
+                    message[@"attachments"] = list;
+                    [ConversationStore saveConversation:conversation];
+                    if (visible && !self2.streaming) [self2 renderConversation];
+                } else if (visible) {
+                    [self2 callJS:@"notice" args:@[@"Không lưu được ảnh vừa tạo."]];
+                }
+            } else if (visible) {
+                [self2 callJS:@"notice" args:@[[NSString stringWithFormat:@"Không tạo được ảnh: %@", errorText ?: @"lỗi không rõ"]]];
+            }
+            if (next) next();
+        }];
+    };
+    next();
+}
+
+// A file the AI made: copied under its real name, then the share sheet (Open in, Save to Files, AirDrop ...).
+- (void)shareFileForAttachmentId:(NSString *)attachmentId {
+    if (![attachmentId isKindOfClass:[NSString class]] || attachmentId.length == 0) return;
+    NSString *cid = self.conversation[@"id"];
+    for (NSDictionary *message in self.conversation[@"messages"]) {
+        NSArray *attachments = [message[@"attachments"] isKindOfClass:[NSArray class]] ? message[@"attachments"] : @[];
+        for (NSDictionary *attachment in attachments) {
+            if (![attachment[@"id"] isEqualToString:attachmentId] || ![attachment[@"kind"] isEqualToString:@"file"]) continue;
+            NSString *path = [AttachmentStore pathForFile:attachment[@"file"] conversation:cid];
+            if (!path) return;
+            NSString *shownName = [attachment[@"name"] isKindOfClass:[NSString class]] && [attachment[@"name"] length] > 0 ? attachment[@"name"] : [path lastPathComponent];
+            NSString *folder = [NSTemporaryDirectory() stringByAppendingPathComponent:[[NSUUID UUID] UUIDString]];
+            [[NSFileManager defaultManager] createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
+            NSString *copy = [folder stringByAppendingPathComponent:shownName];
+            NSURL *url = [[NSFileManager defaultManager] copyItemAtPath:path toPath:copy error:nil] ? [NSURL fileURLWithPath:copy] : [NSURL fileURLWithPath:path];
+            [self.view endEditing:YES];
+            UIActivityViewController *activity = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
+            activity.popoverPresentationController.sourceView = self.view;
+            activity.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+            [self presentViewController:activity animated:YES completion:nil];
+            return;
+        }
     }
 }
 
@@ -3263,6 +3338,7 @@ static NSString *const kDeniedModelsKey = @"deniedGeminiModels";
     if ([AppSettings webSearchEnabled]) {
         selectedPrompt = [selectedPrompt stringByAppendingString:@"\n\n[WEB SEARCH ENABLED] A real provider-managed web search tool is attached to this request and the internet is your live source of truth: whenever a fact could have changed since your training, even a small one (news, prices, versions, releases, people in office, scores, schedules, weather, anything about today / now / latest / this year), search first and answer from the results, without waiting to be asked. When the user explicitly asks to search, or the answer depends on current, recent, external, or verifiable information, you MUST invoke the search tool before answering and base factual claims on the returned results. Do not claim to have searched unless the API actually returned results. If the selected model/provider rejects or does not support the tool, state that limitation plainly instead of pretending the search happened." ];
     }
+    selectedPrompt = [selectedPrompt stringByAppendingString:[FileBlocks instructionForModel:self.model]];
     // Last, so everything before it stays identical between requests (the clock is the only part that changes, once a minute).
     selectedPrompt = [selectedPrompt stringByAppendingString:CMLiveClockDirective()];
     return selectedPrompt;
@@ -3579,6 +3655,12 @@ static NSString *const kDeniedModelsKey = @"deniedGeminiModels";
         ? [self.longReplyAccumulator stringByAppendingString:(partial ?: @"")]
         : partial;
     NSArray *generatedAttachments = [self.streamGeneratedAttachments copy] ?: @[];
+    // Marked blocks in the reply become real files (and picture requests); the text keeps what is around them.
+    NSArray *madeFiles = nil, *imageJobs = nil;
+    if (completeReply.length > 0) {
+        completeReply = [FileBlocks processReply:completeReply conversation:self.conversation[@"id"] attachments:&madeFiles imageJobs:&imageJobs];
+        if (madeFiles.count > 0) generatedAttachments = [generatedAttachments arrayByAddingObjectsFromArray:madeFiles];
+    }
     if (completeReply.length > 0 || generatedAttachments.count > 0) {
         [self appendAssistantMessage:completeReply attachments:generatedAttachments];
     }
@@ -3588,6 +3670,7 @@ static NSString *const kDeniedModelsKey = @"deniedGeminiModels";
     self.streamGeneratedAttachments = nil;
     [self callJS:@"end" args:@[(completeReply ?: @"")]];
     if (generatedAttachments.count > 0) [self renderConversation];
+    if (imageJobs.count > 0) [self runImageJobs:imageJobs];
     if ([detail isEqualToString:kStreamEndedEarlyMarker]) detail = @"Kết nối bị ngắt khi AI đang trả lời. Phần đã nhận được giữ lại; gửi 'tiếp tục' để lấy phần còn lại.";
     if ([detail hasPrefix:@"Đã đạt giới hạn an toàn của chuỗi tự nối tiếp."]) {
         [self callJS:@"error" args:@[detail, @YES]];

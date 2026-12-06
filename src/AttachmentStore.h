@@ -19,6 +19,9 @@ extern const NSUInteger kMaxTextChars;             // max characters stored for 
 + (NSDictionary *)importImageData:(NSData *)data name:(NSString *)name conversation:(NSString *)conversationId errorKey:(NSString **)errorKey;
 + (NSDictionary *)importDocumentAtURL:(NSURL *)url conversation:(NSString *)conversationId errorKey:(NSString **)errorKey;
 
+// A file the AI made (kind "file"): stored as it is, shown as a card in the chat. Safe to call off the main thread.
++ (NSDictionary *)importGeneratedFileData:(NSData *)data name:(NSString *)name mime:(NSString *)mime conversation:(NSString *)conversationId errorKey:(NSString **)errorKey;
+
 + (void)deleteAttachment:(NSDictionary *)attachment conversation:(NSString *)conversationId;
 + (NSString *)pathForFile:(NSString *)file conversation:(NSString *)conversationId;      // nil if the name is not safe
 + (NSString *)thumbnailDataURIForAttachment:(NSDictionary *)attachment conversation:(NSString *)conversationId;

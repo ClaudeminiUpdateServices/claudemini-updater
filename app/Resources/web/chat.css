@@ -485,3 +485,22 @@ html.is-empty, html.is-empty body { overflow: hidden; height: 100%; overscroll-b
   .think-ic, .think-a { -webkit-animation: none !important; animation: none !important; }
   .think *, .think-h { -webkit-transition-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* files made by the AI */
+.assistant-files { margin: calc(10px * var(--uiscale)) 0 0 0; display: flex; flex-direction: column; gap: calc(8px * var(--uiscale)); }
+.filecard {
+  display: flex; align-items: center; gap: calc(12px * var(--uiscale));
+  padding: calc(10px * var(--uiscale)) calc(12px * var(--uiscale));
+  background: var(--sel); border: 1px solid var(--border); border-radius: calc(14px * var(--uiscale));
+  max-width: 420px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.filecard:active { opacity: .7; }
+.filecard .ext {
+  flex: 0 0 auto; min-width: calc(44px * var(--uiscale)); text-align: center; padding: calc(8px * var(--uiscale)) calc(6px * var(--uiscale));
+  border-radius: calc(10px * var(--uiscale)); background: var(--accent); color: var(--onaccent);
+  font: 700 calc(12px * var(--uiscale)) var(--ui-font); letter-spacing: .04em;
+}
+.filecard .finfo { flex: 1 1 auto; min-width: 0; }
+.filecard .fname { font: 600 calc(15px * var(--uiscale)) var(--ui-font); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filecard .fsize { font: 400 calc(12px * var(--uiscale)) var(--ui-font); color: var(--sec); margin-top: 2px; }
+.filecard .fopen { flex: 0 0 auto; font: 600 calc(13px * var(--uiscale)) var(--ui-font); color: var(--accent); }

@@ -317,7 +317,27 @@
     applyCollapseIfNeeded(row, bubble);
   }
 
+  // [[[file: name]]] ... [[[/file]]] and [[[image]]] ... [[[/image]]] blocks are turned into files by the app when the reply
+  // ends; while the reply is still coming in they show as one short line instead of the raw content.
+  function hideFileBlocks(text) {
+    if (!text || text.indexOf('[[[') < 0) { return text; }
+    var out = text.replace(/\[\[\[(file|image)\s*:?\s*([^\]\n]*?)\s*\]\]\][\s\S]*?(?:\[\[\[\/\1\]\]\]|$)/gi, function (all, kind, name) {
+      return kind.toLowerCase() === 'file'
+        ? '\n\n*' + (S.makingFile || 'Creating file') + (name ? ': ' + name : '') + '…*\n\n'
+        : '\n\n*' + (S.makingImage || 'Preparing image') + '…*\n\n';
+    });
+    return out.replace(/\[\[\[(?:f|i)[a-z]*\s*:?[^\]\n]*$/i, '');   // a block header that has only started to arrive
+  }
+
+  function formatBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) { return n + ' B'; }
+    if (n < 1048576) { return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB'; }
+    return (n / 1048576).toFixed(1) + ' MB';
+  }
+
   function renderInto(node, text) {
+    text = hideFileBlocks(text);
     node.innerHTML = window.MD ? window.MD.render(text) : '';
     if (!window.MD) { node.textContent = text; }
   }
@@ -327,8 +347,23 @@
     var imageId = null;
     if (atts && atts.length) {
       var media = el('div', 'assistant-media');
+      var fileBox = el('div', 'assistant-files');
       for (var i = 0; i < atts.length; i++) {
         var a = atts[i];
+        if (a.kind === 'file') {
+          (function (att) {
+            var card = el('div', 'filecard');
+            card.appendChild(el('span', 'ext', extLabel(att)));
+            var info = el('div', 'finfo');
+            info.appendChild(el('div', 'fname', att.name || ''));
+            info.appendChild(el('div', 'fsize', formatBytes(att.bytes)));
+            card.appendChild(info);
+            card.appendChild(el('span', 'fopen', S.openFile || 'Open'));
+            card.addEventListener('click', function () { post({ type: 'shareFile', id: att.id }); }, false);
+            fileBox.appendChild(card);
+          })(a);
+          continue;
+        }
         if (a.kind === 'image' && a.thumb) {
           var img = document.createElement('img');
           img.className = 'generated-image';
@@ -340,6 +375,7 @@
         }
       }
       if (media.childNodes.length) { row.appendChild(media); }
+      if (fileBox.childNodes.length) { row.appendChild(fileBox); }
     }
     var body = el('div', 'body md');
     if (text) {

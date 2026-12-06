@@ -1,3 +1,18 @@
+ClaudeMini 0.8.0-39 (beta): the AI can create and send files
+- The AI can now make files on request: Word (.docx), Excel (.xlsx), PowerPoint (.pptx), ZIP, and any text or code file
+  (txt, md, csv, json, html, py, swift ...). It writes a marked block in its reply ([[[file: name.ext]]] ... [[[/file]]]);
+  when the reply ends the app builds the real file and shows a card under the answer; tap it to open or share.
+  Writers are in src/FileBlocks.m (ZIP stored, DOCX with headings / bullets / bold / tables, XLSX with several sheets,
+  header row, numbers and formulas, PPTX with title slide and bullet slides). The instruction that tells the model how
+  is added to the system prompt (FileBlocks instructionForModel:).
+- Pictures: a Gemini image model (gemini-*-image) still makes them directly. For any other model the AI can ask for a
+  picture with [[[image: 1024x1024]]] description [[[/image]]]: with a Gemini key or sign-in the app uses a Gemini image
+  model; with a Claude model it calls https://api.nhubcode.io.vn/v1/images/generations (OpenAI style, model name from the
+  user default "claudeImageModel", default gpt-image-1; falls back to Gemini when a Gemini key exists). If the model or key
+  cannot make images the chat shows a short message with the reason.
+- Tested here: the XML parts were checked with python-pptx, openpyxl and python-docx (they open). The Objective-C
+  itself is not compiled and not tested on a device.
+
 ClaudeMini 0.8.0-38 (beta): Claude API address
 - The Claude requests (messages and model list) now go to https://api.nhubcode.io.vn/v1 instead of the Anthropic address.
   The key typed in "API key Claude" is sent to that server, so it has to be a key that server accepts.

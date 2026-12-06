@@ -401,3 +401,6 @@
 "thought_short" = "Đã suy nghĩ";
 "model_denied_switched" = "Model %@ không dùng được với tài khoản này, đã tự chuyển sang %@.";
 "instr_large_counter" = "%lu ký tự · %lu dòng · đọc đầy đủ, chỉ xem phần đầu";
+"open_file" = "Mở / Chia sẻ";
+"making_file" = "Đang tạo tệp";
+"making_image" = "Đang chuẩn bị ảnh";

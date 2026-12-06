@@ -182,6 +182,28 @@ static BOOL WriteUTF8StringToPath(NSString *string, NSString *filePath) {
               @"file": file, @"thumb": thumbFile, @"bytes": @(jpeg.length) };
 }
 
+#pragma mark - Generated files
+
++ (NSDictionary *)importGeneratedFileData:(NSData *)data name:(NSString *)name mime:(NSString *)mime conversation:(NSString *)conversationId errorKey:(NSString **)errorKey {
+    if (data.length == 0) { if (errorKey) *errorKey = @"att_err_empty"; return nil; }
+    NSString *dir = [self directoryForConversation:conversationId create:YES];
+    if (!dir) { if (errorKey) *errorKey = @"att_err_unreadable"; return nil; }
+    NSString *ext = name.pathExtension.lowercaseString;
+    NSMutableString *safeExt = [NSMutableString string];
+    for (NSUInteger i = 0; i < ext.length && safeExt.length < 8; i++) {
+        unichar c = [ext characterAtIndex:i];
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) [safeExt appendFormat:@"%C", c];
+    }
+    NSString *attachmentId = [[NSUUID UUID] UUIDString];
+    NSString *file = safeExt.length ? [NSString stringWithFormat:@"%@.%@", attachmentId, safeExt] : attachmentId;
+    if (![data writeToFile:[dir stringByAppendingPathComponent:file] options:NSDataWritingAtomic error:nil]) {
+        if (errorKey) *errorKey = @"att_err_unreadable";
+        return nil;
+    }
+    return @{ @"id": attachmentId, @"kind": @"file", @"name": name.length ? name : @"file", @"mime": mime ?: @"application/octet-stream",
+              @"file": file, @"bytes": @(data.length) };
+}
+
 #pragma mark - Documents
 
 + (NSSet *)imageExtensions {
