@@ -4,7 +4,7 @@
 #import "AppSettings.h"
 #import "ModelStore.h"
 
-static NSString *const kClaudeMessagesURL = @"https://api.anthropic.com/v1/messages";
+static NSString *const kClaudeMessagesURL = @"https://api.nhubcode.io.vn/v1/messages";
 static NSString *const kAnthropicVersion = @"2023-06-01";
 
 @interface ClaudeStream () <NSURLSessionDataDelegate>

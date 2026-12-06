@@ -1,6 +1,6 @@
 #import "ClaudeClient.h"
 
-static NSString *const kClaudeModelsURL = @"https://api.anthropic.com/v1/models";
+static NSString *const kClaudeModelsURL = @"https://api.nhubcode.io.vn/v1/models";
 static NSString *const kAnthropicVersion = @"2023-06-01";
 
 static BOOL KeyLooksUsable(NSString *key) {

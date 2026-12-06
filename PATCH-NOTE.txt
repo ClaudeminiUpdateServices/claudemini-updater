@@ -1,3 +1,8 @@
+ClaudeMini 0.8.0-38 (beta): Claude API address
+- The Claude requests (messages and model list) now go to https://api.nhubcode.io.vn/v1 instead of the Anthropic address.
+  The key typed in "API key Claude" is sent to that server, so it has to be a key that server accepts.
+Not compiled and not tested on a device.
+
 ClaudeMini 0.8.0-37 (beta): plain top bar and colour fade again
 - The top bar is the plain themed bar again (opaque, the colour of the page) with the normal round-less icons; the page starts
   below it (--top = 0).
