@@ -417,6 +417,62 @@ static NSArray<NSDictionary *> *PromptChunkRecords(NSString *prompt) {
     [[NSUserDefaults standardUserDefaults] setObject:@(current) forKey:kDailyUsageKey];
 }
 
+static NSString *const kUsageDaysKey = @"tokenUsageDays";
+static NSString *const kUsageHoursKey = @"tokenUsageHours";
+
++ (void)recordTokenInput:(long long)input output:(long long)output {
+    if (input < 0) input = 0;
+    if (output < 0) output = 0;
+    if (input + output <= 0) return;
+    @synchronized (self) {
+        NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+        NSDateFormatter *f = [[NSDateFormatter alloc] init];
+        f.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"en_US_POSIX"];
+        NSDate *now = [NSDate date];
+        f.dateFormat = @"yyyy-MM-dd";
+        NSString *dayKey = [f stringFromDate:now];
+        f.dateFormat = @"yyyy-MM-dd HH";
+        NSString *hourKey = [f stringFromDate:now];
+
+        NSMutableDictionary *days = [([defaults dictionaryForKey:kUsageDaysKey] ?: @{}) mutableCopy];
+        NSArray *d = days[dayKey];
+        long long di = [d.firstObject longLongValue] + input, dop = [d.lastObject longLongValue] + output;
+        days[dayKey] = @[@(di), @(dop)];
+        if (days.count > 400) {
+            NSArray *keys = [[days allKeys] sortedArrayUsingSelector:@selector(compare:)];
+            for (NSUInteger i = 0; i + 400 < keys.count; i++) [days removeObjectForKey:keys[i]];
+        }
+        [defaults setObject:days forKey:kUsageDaysKey];
+
+        NSMutableDictionary *hours = [([defaults dictionaryForKey:kUsageHoursKey] ?: @{}) mutableCopy];
+        NSArray *h = hours[hourKey];
+        hours[hourKey] = @[@([h.firstObject longLongValue] + input), @([h.lastObject longLongValue] + output)];
+        if (hours.count > 72) {
+            NSArray *keys = [[hours allKeys] sortedArrayUsingSelector:@selector(compare:)];
+            for (NSUInteger i = 0; i + 72 < keys.count; i++) [hours removeObjectForKey:keys[i]];
+        }
+        [defaults setObject:hours forKey:kUsageHoursKey];
+    }
+}
+
++ (NSDictionary *)tokenUsageHistory {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSDictionary *days = [defaults dictionaryForKey:kUsageDaysKey] ?: @{};
+    NSDictionary *hours = [defaults dictionaryForKey:kUsageHoursKey] ?: @{};
+    NSMutableArray *dayList = [NSMutableArray array], *hourList = [NSMutableArray array];
+    for (NSString *k in days) {
+        NSArray *v = days[k];
+        if (![v isKindOfClass:[NSArray class]] || v.count < 2) continue;
+        [dayList addObject:@{@"d": k, @"i": v[0], @"o": v[1]}];
+    }
+    for (NSString *k in hours) {
+        NSArray *v = hours[k];
+        if (![v isKindOfClass:[NSArray class]] || v.count < 2) continue;
+        [hourList addObject:@{@"h": k, @"i": v[0], @"o": v[1]}];
+    }
+    return @{@"days": dayList, @"hours": hourList};
+}
+
 + (long long)dailyTokenBudget {
     id budgetObject = [[NSUserDefaults standardUserDefaults] objectForKey:kDailyBudgetKey];
     long long value = [budgetObject longLongValue];

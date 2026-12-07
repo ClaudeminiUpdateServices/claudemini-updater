@@ -45,6 +45,7 @@ typedef NS_ENUM(NSInteger, ThemeSkin) {
 + (UIImage *)iconTool:(NSString *)name;   // "photo" "file" "library" "camera" "web" "think" "sparkle" "more" (template images)      // lightning bolt
 + (UIImage *)iconClose;     // cross
 + (UIImage *)iconStop;
++ (UIImage *)iconToken;     // coin: token usage page
 + (UIImage *)iconGear;      // cog wheel: Settings
 + (UIImage *)iconRefresh;   // circular arrow: reload the model list
 + (UIImage *)iconBack;      // chevron pointing left

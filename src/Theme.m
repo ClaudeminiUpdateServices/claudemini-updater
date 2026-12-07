@@ -367,6 +367,22 @@ static NSString *WallpaperFileKey(NSInteger index) {
     }];
 }
 
++ (UIImage *)iconToken {
+    return [self iconWithSize:CGSizeMake(24, 24) draw:^(CGContextRef c) {
+        CGContextSetStrokeColorWithColor(c, [UIColor blackColor].CGColor);
+        CGContextSetLineWidth(c, 2);
+        CGContextSetLineCap(c, kCGLineCapRound);
+        CGContextSetLineJoin(c, kCGLineJoinRound);
+        CGContextStrokeEllipseInRect(c, CGRectMake(3.5, 3.5, 17, 17));
+        // a "T" on the coin
+        CGContextMoveToPoint(c, 8.5, 9);
+        CGContextAddLineToPoint(c, 15.5, 9);
+        CGContextMoveToPoint(c, 12, 9);
+        CGContextAddLineToPoint(c, 12, 16);
+        CGContextStrokePath(c);
+    }];
+}
+
 + (UIImage *)iconGear {
     return [self iconWithSize:CGSizeMake(24, 24) draw:^(CGContextRef c) {
         CGContextSetStrokeColorWithColor(c, [UIColor blackColor].CGColor);

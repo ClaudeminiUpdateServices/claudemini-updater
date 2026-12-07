@@ -302,8 +302,14 @@
           box.appendChild(img);
         } else {
           var chip = el('div', 'file');
-          chip.appendChild(el('span', 'ext', extLabel(a)));
-          chip.appendChild(el('span', 'fname', a.name || ''));
+          var cext = extLabel(a);
+          var cicon = el('span', 'ficon', cext.length > 4 ? cext.slice(0, 4) : cext);
+          cicon.setAttribute('data-ext', cext.toLowerCase());
+          chip.appendChild(cicon);
+          var cinfo = el('div', 'finfo');
+          cinfo.appendChild(el('div', 'fname', a.name || ''));
+          if (a.bytes) { cinfo.appendChild(el('div', 'fsize', cext + ' \u00B7 ' + formatBytes(a.bytes))); }
+          chip.appendChild(cinfo);
           box.appendChild(chip);
         }
       }
@@ -348,19 +354,30 @@
     if (atts && atts.length) {
       var media = el('div', 'assistant-media');
       var fileBox = el('div', 'assistant-files');
+      var fileCount = 0;
       for (var i = 0; i < atts.length; i++) {
         var a = atts[i];
         if (a.kind === 'file') {
           (function (att) {
-            var card = el('div', 'filecard');
-            card.appendChild(el('span', 'ext', extLabel(att)));
+            var row = el('div', 'frow');
+            var ext = extLabel(att);
+            var icon = el('span', 'ficon', ext.length > 4 ? ext.slice(0, 4) : ext);
+            icon.setAttribute('data-ext', ext.toLowerCase());
+            row.appendChild(icon);
             var info = el('div', 'finfo');
             info.appendChild(el('div', 'fname', att.name || ''));
-            info.appendChild(el('div', 'fsize', formatBytes(att.bytes)));
-            card.appendChild(info);
-            card.appendChild(el('span', 'fopen', S.openFile || 'Open'));
-            card.addEventListener('click', function () { post({ type: 'shareFile', id: att.id }); }, false);
-            fileBox.appendChild(card);
+            info.appendChild(el('div', 'fsize', ext + ' \u00B7 ' + formatBytes(att.bytes)));
+            row.appendChild(info);
+            var btn = el('button', 'fdl');
+            btn.type = 'button';
+            btn.setAttribute('aria-label', (S.download || 'Download') + ': ' + (att.name || ''));
+            btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 11 12 15.5 16.5 11"/><path d="M5 19.5h14"/></svg>';
+            var send = function () { post({ type: 'shareFile', id: att.id }); };
+            btn.addEventListener('click', function (e) { e.stopPropagation(); send(); }, false);
+            row.addEventListener('click', send, false);
+            row.appendChild(btn);
+            fileBox.appendChild(row);
+            fileCount++;
           })(a);
           continue;
         }

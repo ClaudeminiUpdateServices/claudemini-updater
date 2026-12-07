@@ -64,6 +64,9 @@ typedef NS_ENUM(NSInteger, AIReasoningLevel) {
 
 + (long long)dailyTokenUsage;
 + (void)addDailyTokenUsage:(long long)count;
+// History for the token usage page: per day (kept ~400 days) and per hour (kept 3 days), input and output counted apart.
++ (void)recordTokenInput:(long long)input output:(long long)output;
++ (NSDictionary *)tokenUsageHistory;   // @{@"days":@[@{d,i,o}], @"hours":@[@{h,i,o}]}
 + (long long)dailyTokenBudget;
 + (void)setDailyTokenBudget:(long long)count;
 

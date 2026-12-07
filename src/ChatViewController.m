@@ -7,6 +7,7 @@
 #import "KeyStore.h"
 #import "GoogleAuth.h"
 #import "FileBlocks.h"
+#import "TokenUsageViewController.h"
 #import "ImageGenerator.h"
 #import "GeminiClient.h"
 #import "GeminiStream.h"
@@ -279,11 +280,16 @@ static UIImage *DrawChevronRightIconImage(CGFloat size, UIColor *color) {
     UIBarButtonItem *menuItem;
     if (CMBlurChrome()) {
         menuItem = [self glassBarItemWithIcon:[Theme iconMenu] label:L(@"history_title") action:@selector(historyTapped)];
-        self.navigationItem.rightBarButtonItem = [self glassBarItemWithIcon:[Theme iconCompose] label:@"Chat mới" action:@selector(newChatTapped)];
+        self.navigationItem.rightBarButtonItems = @[
+            [self glassBarItemWithIcon:[Theme iconCompose] label:@"Chat mới" action:@selector(newChatTapped)],
+            [self glassBarItemWithIcon:[Theme iconToken] label:L(@"usage_title") action:@selector(usageTapped)]];
     } else {
         menuItem = [[UIBarButtonItem alloc] initWithImage:[Theme iconMenu] style:UIBarButtonItemStylePlain target:self action:@selector(historyTapped)];
-        self.navigationItem.rightBarButtonItem =
-            [[UIBarButtonItem alloc] initWithImage:[Theme iconCompose] style:UIBarButtonItemStylePlain target:self action:@selector(newChatTapped)];
+        UIBarButtonItem *tokenItem = [[UIBarButtonItem alloc] initWithImage:[Theme iconToken] style:UIBarButtonItemStylePlain target:self action:@selector(usageTapped)];
+        tokenItem.accessibilityLabel = L(@"usage_title");
+        self.navigationItem.rightBarButtonItems = @[
+            [[UIBarButtonItem alloc] initWithImage:[Theme iconCompose] style:UIBarButtonItemStylePlain target:self action:@selector(newChatTapped)],
+            tokenItem];
     }
 
     self.modelButton = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -1801,6 +1807,7 @@ static const CGFloat kDrawerWidthRatio = 0.62;
                                           @"save": L(@"save_reply"),
                                           @"share": L(@"share_image"),
                                           @"openFile": L(@"open_file"),
+                                          @"download": L(@"download_file"),
                                           @"makingFile": L(@"making_file"),
                                           @"makingImage": L(@"making_image"),
                                           @"thinking": ([AppSettings reasoningLevel] >= AIReasoningLevelHigh) ? @"Đang suy luận sâu…" : @"Đang xử lý…",
@@ -2200,6 +2207,12 @@ static const CGFloat kDrawerWidthRatio = 0.62;
 }
 
 #pragma mark - Navigation buttons
+
+- (void)usageTapped {
+    [self.view endEditing:YES];
+    if (self.navigationController.topViewController != self || self.navigationController.transitionCoordinator) return;
+    [self.navigationController pushViewController:[[TokenUsageViewController alloc] init] animated:YES];
+}
 
 - (void)newChatTapped {
     [self.view endEditing:YES];
@@ -3459,6 +3472,7 @@ static NSString *const kDeniedModelsKey = @"deniedGeminiModels";
         ChatViewController *me = weakSelf;
         if (!me || me.stream != weakStream) return;
         [AppSettings addDailyTokenUsage:(inputTokens + outputTokens)];
+        [AppSettings recordTokenInput:inputTokens output:outputTokens];
         [me updateDailyTokenPrompt];
         [DiagnosticLog log:@"usage: input=%lld output=%lld dayTotal=%lld", inputTokens, outputTokens, [AppSettings dailyTokenUsage]];
     };

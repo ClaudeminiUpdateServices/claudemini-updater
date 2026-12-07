@@ -1,3 +1,14 @@
+ClaudeMini 0.8.0-42 (beta): token usage page, new file cards
+- New button with a coin icon beside "new chat" opens a full page (not a popup) with the token usage: Day / Week / Month / Year
+  switch (the knob stretches, the number counts up, the chart bends to its new shape), change against the previous period,
+  input / output split. Design and motion values follow Lucian UX/UI Prompt #047 (MIT). Page: app/Resources/web/usage.html,
+  screen: src/TokenUsageViewController.m. Usage is recorded per day (400 days) and per hour (3 days) from this version on, so
+  older usage is not there; counts are those the server reports and only cover this device.
+- Files made by the AI now show as one card with a row per file (coloured folded-corner icon by type, name, "TYPE · size") and a
+  download button (opens the share sheet to save the file). No Undo pill and no slide-away or removal animation. Files sent with
+  a message use the same icon and text layout.
+Not compiled and not tested on a device.
+
 ClaudeMini 0.8.0-41 (beta): nhubcode banner, live token count
 - Keys screen, Claude tab: the "no key yet" text is replaced by the nhubcode banner (app/Resources/nhub_banner.png, the logo is
   cut from the picture the owner supplied); tapping it opens https://www.nhubcode.io.vn/. The Gemini tab keeps its text link.
