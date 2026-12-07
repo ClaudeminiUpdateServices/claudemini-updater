@@ -502,20 +502,37 @@
     return Math.round(n / 1000) + 'K';
   }
 
-  function tokenText(th) {
+  function tokenTotal(th) {
     var input = th.tokIn || th.tokInEstimate || 0;
     var output = th.tokOut || Math.round(((th.text || '').length) / 3.5);
-    var total = input + output;
+    return input + output;
+  }
+
+  function tokenText(th, shown) {
+    var total = (shown === undefined) ? tokenTotal(th) : shown;
     if (total <= 0) { return ''; }
     var approx = !(th.tokIn && th.tokOut);
     return (approx ? '~' : '') + formatTokens(total) + ' ' + (S.tokenWord || 'token');
   }
 
+  // The shown number counts up towards the latest figure a few times a second, so it moves while the model is thinking
+  // even though the figures arrive in jumps.
   function updateThinkTokens(th) {
     if (!th || th.done) { return; }
-    var t = tokenText(th);
-    var label = t ? (S.thinking + ' \u00b7 ' + t) : S.thinking;
-    if (th.a.textContent !== label) { th.a.textContent = label; }
+    th.tokShown = th.tokShown || 0;
+    if (!th.tokTimer) {
+      th.tokTimer = setInterval(function () {
+        if (th.done) { clearInterval(th.tokTimer); th.tokTimer = 0; return; }
+        var target = tokenTotal(th);
+        if (th.tokShown !== target) {
+          var gap = target - th.tokShown;
+          th.tokShown = Math.abs(gap) < 8 ? target : th.tokShown + Math.ceil(gap * 0.3);
+        }
+        var t = tokenText(th, th.tokShown);
+        var label = t ? (S.thinking + ' \u00b7 ' + t) : S.thinking;
+        if (th.a.textContent !== label) { th.a.textContent = label; }
+      }, 120);
+    }
   }
 
   function feedThought(th, s) {
@@ -563,6 +580,7 @@
     var th = row && row._thinking;
     if (!th || th.done) { return; }
     th.done = true;
+    if (th.tokTimer) { clearInterval(th.tokTimer); th.tokTimer = 0; }
     var secs = Math.max(1, Math.round((Date.now() - th.start) / 1000));
     if (!th.lines.length && Date.now() - th.start < 2000) {   // an instant answer: nothing to say about it
       if (th.root.parentNode) { th.root.parentNode.removeChild(th.root); }

@@ -32,6 +32,7 @@ typedef NS_ENUM(NSInteger, StatusKind) {
 @property (strong, nonatomic) UIButton *googleButton;      // Gemini only: sign in with Google
 @property (strong, nonatomic) UIButton *googleOutButton;   // Gemini only, when signed in
 @property (strong, nonatomic) UIButton *helpButton;
+@property (strong, nonatomic) UIButton *bannerButton;   // the nhubcode banner, shown instead of the help text on the Claude tab
 @property (assign, nonatomic) BOOL hasSavedKey;
 @property (assign, nonatomic) BOOL busy;
 @end
@@ -176,6 +177,23 @@ typedef NS_ENUM(NSInteger, StatusKind) {
     [self.helpButton addTarget:self action:@selector(helpTapped) forControlEvents:UIControlEventTouchUpInside];
     [self.scrollView addSubview:self.helpButton];
 
+    UIImage *banner = [UIImage imageWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"nhub_banner" ofType:@"png"]];
+    if (banner) {
+        self.bannerButton = [UIButton buttonWithType:UIButtonTypeCustom];
+        [self.bannerButton setImage:banner forState:UIControlStateNormal];
+        self.bannerButton.imageView.contentMode = UIViewContentModeScaleAspectFit;
+        self.bannerButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentFill;
+        self.bannerButton.contentVerticalAlignment = UIControlContentVerticalAlignmentFill;
+        self.bannerButton.adjustsImageWhenHighlighted = YES;
+        self.bannerButton.clipsToBounds = YES;
+        self.bannerButton.layer.cornerRadius = 16;
+        self.bannerButton.isAccessibilityElement = YES;
+        self.bannerButton.accessibilityLabel = [self helpTitle];
+        self.bannerButton.accessibilityTraits = UIAccessibilityTraitLink;
+        [self.bannerButton addTarget:self action:@selector(helpTapped) forControlEvents:UIControlEventTouchUpInside];
+        [self.scrollView addSubview:self.bannerButton];
+    }
+
     // Keyboard handling
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(keyboardWillChange:)
@@ -274,10 +292,21 @@ typedef NS_ENUM(NSInteger, StatusKind) {
     }
 
     y += 20;
-    CGSize helpSize = [self.helpButton.titleLabel sizeThatFits:CGSizeMake(contentWidth, CGFLOAT_MAX)];
-    CGFloat helpHeight = MAX(44, ceil(helpSize.height) + 16);
-    self.helpButton.frame = CGRectMake(x, y, contentWidth, helpHeight);
-    y += helpHeight;
+    BOOL showBanner = self.bannerButton && self.provider == AIProviderClaude;
+    self.bannerButton.hidden = !showBanner;
+    self.helpButton.hidden = showBanner;   // the banner is the link on the Claude tab
+    if (showBanner) {
+        CGFloat bannerWidth = MIN(contentWidth, 460);
+        CGFloat bannerHeight = round(bannerWidth / 3.0);
+        self.bannerButton.frame = CGRectMake(x + (contentWidth - bannerWidth) / 2, y, bannerWidth, bannerHeight);
+        self.bannerButton.accessibilityLabel = [self helpTitle];
+        y += bannerHeight;
+    } else {
+        CGSize helpSize = [self.helpButton.titleLabel sizeThatFits:CGSizeMake(contentWidth, CGFLOAT_MAX)];
+        CGFloat helpHeight = MAX(44, ceil(helpSize.height) + 16);
+        self.helpButton.frame = CGRectMake(x, y, contentWidth, helpHeight);
+        y += helpHeight;
+    }
 
     self.scrollView.contentSize = CGSizeMake(width, y + safeBottom + 24);
 }

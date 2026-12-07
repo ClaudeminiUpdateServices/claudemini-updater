@@ -1,3 +1,10 @@
+ClaudeMini 0.8.0-41 (beta): nhubcode banner, live token count
+- Keys screen, Claude tab: the "no key yet" text is replaced by the nhubcode banner (app/Resources/nhub_banner.png, the logo is
+  cut from the picture the owner supplied); tapping it opens https://www.nhubcode.io.vn/. The Gemini tab keeps its text link.
+- Token count beside "Thinking" now counts up a few times a second towards the latest figure instead of jumping.
+- Not done yet: the OpenAI-style gateway list (50+ providers).
+Not compiled and not tested on a device.
+
 ClaudeMini 0.8.0-40 (beta): ZIP send crash, key text, tokens while thinking
 - Sending a message with a big ZIP (14 MB of source) closed the app. The text taken out of the ZIP can be tens of millions of
   characters and the send path loaded all of it and copied it twice more; now at most 16 MB of an attachment's text is read
