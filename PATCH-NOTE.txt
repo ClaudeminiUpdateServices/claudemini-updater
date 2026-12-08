@@ -1,3 +1,20 @@
+ClaudeMini 0.8.0-44 (beta): token count fixed, API limits, edit / delete instructions
+- Token count: before, the number beside "Thinking" froze when the answer started, Claude's output count stayed at 1-3 until the end
+  (so the total did not move), and the output estimate only looked at the reasoning text. Now one count runs through the whole reply:
+  the provider's figures when they arrive, and until then an estimate from the reasoning + answer text, by script (Vietnamese is
+  about 1.2 characters a token, plain ASCII 3.7), counting up smoothly. "~" marks an estimate. The same number is shown beside
+  "Thinking" / "Thought for N s" and under the answer as "up in, down out, total", and it is saved with the message.
+  Claude: input read from message_start and message_delta. Gemini: output = max(candidates + thoughts, total - prompt).
+  Long replies that continue automatically add up their streams. If a provider reports no usage at all, the estimate is used and
+  added to the usage page, so it is no longer empty.
+- Usage page: new "Model limits" card (context window, largest answer, the output size set in the app, how much of the context the open
+  conversation takes) from the provider's model list or, when it has none, built-in figures by model name (marked as such), and
+  "Rate limits reported by the API" (requests / tokens per period, remaining, reset time) read from the anthropic-ratelimit-* and
+  x-ratelimit-* headers of the last Claude / nhubcode answer. Gemini sends none, so nothing is shown for it.
+- AI instructions: a Delete button (with confirmation, saved at once) beside Import; a very large instruction text can now be edited
+  too (its first 30,000 characters are shown and editable, the rest is kept untouched and joined back when saving).
+Not compiled and not tested on a device.
+
 ClaudeMini 0.8.0-43 (beta): many more file formats, both ways
 - The AI now reads what you send: XLSX (all sheets as CSV, formulas shown), ODT / ODS / ODP, EPUB, RTF, TAR, GZ / TGZ, SQLite databases
   (tables, schema, first rows), plus DOCX, PPTX, PDF, ZIP, text and code as before. AI (Illustrator) files that are PDF inside are read as PDF;

@@ -530,6 +530,9 @@ didReceiveResponse:(NSURLResponse *)response
     if (usage) {
         self.inputTokenUsage = MAX(self.inputTokenUsage, [usage[@"promptTokenCount"] longLongValue]);
         long long output = [usage[@"candidatesTokenCount"] longLongValue] + [usage[@"thoughtsTokenCount"] longLongValue];
+        // totalTokenCount also covers tool use and anything else the model was charged for
+        long long total = [usage[@"totalTokenCount"] longLongValue], prompt = [usage[@"promptTokenCount"] longLongValue];
+        if (total > prompt) output = MAX(output, total - prompt);
         self.outputTokenUsage = MAX(self.outputTokenUsage, output);
         if (self.onLiveUsage) self.onLiveUsage(self.inputTokenUsage, self.outputTokenUsage);
     }

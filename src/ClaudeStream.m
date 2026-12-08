@@ -264,6 +264,14 @@ didReceiveResponse:(NSURLResponse *)response
     self.retryAfterSeconds = 0;
     if ([response isKindOfClass:[NSHTTPURLResponse class]]) {
         NSDictionary *headers = [(NSHTTPURLResponse *)response allHeaderFields];
+        NSMutableDictionary *limitHeaders = [NSMutableDictionary dictionary];
+        for (id key in headers) {
+            NSString *lowName = [[key description] lowercaseString];
+            if ([lowName hasPrefix:@"anthropic-ratelimit-"] || [lowName hasPrefix:@"x-ratelimit-"] || [lowName hasPrefix:@"ratelimit-"]) {
+                limitHeaders[lowName] = [headers[key] description] ?: @"";
+            }
+        }
+        if (limitHeaders.count > 0) [AppSettings saveRateLimitHeaders:limitHeaders model:self.model];
         for (id key in headers) {
             NSString *headerName = [[key description] lowercaseString];
             id rawValue = headers[key];
@@ -538,6 +546,9 @@ didReceiveResponse:(NSURLResponse *)response
         NSDictionary *delta = [event[@"delta"] isKindOfClass:[NSDictionary class]] ? event[@"delta"] : nil;
         NSDictionary *usage = [event[@"usage"] isKindOfClass:[NSDictionary class]] ? event[@"usage"] : nil;
         if ([delta[@"stop_reason"] isKindOfClass:[NSString class]]) self.stopReason = delta[@"stop_reason"];
+        // newer API versions repeat the input figures here (with the cached part), and some proxies only send them here
+        long long deltaInput = [usage[@"input_tokens"] longLongValue] + [usage[@"cache_creation_input_tokens"] longLongValue] + [usage[@"cache_read_input_tokens"] longLongValue];
+        self.inputTokenUsage = MAX(self.inputTokenUsage, deltaInput);
         self.outputTokenUsage = MAX(self.outputTokenUsage, [usage[@"output_tokens"] longLongValue]);
         if (self.onLiveUsage) self.onLiveUsage(self.inputTokenUsage, self.outputTokenUsage);
     } else if ([type isEqualToString:@"error"]) {

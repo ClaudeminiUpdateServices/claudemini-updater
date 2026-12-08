@@ -8,6 +8,7 @@
 #import "GoogleAuth.h"
 #import "FileBlocks.h"
 #import "FileWriter.h"
+#import "TokenInfo.h"
 #import "TokenUsageViewController.h"
 #import "ImageGenerator.h"
 #import "GeminiClient.h"
@@ -242,6 +243,8 @@ static UIImage *DrawChevronRightIconImage(CGFloat size, UIColor *color) {
 @property (assign, nonatomic) NSInteger streamRetryCount;
 @property (assign, nonatomic) BOOL didRecoverModel404;
 @property (assign, nonatomic) BOOL didFallbackFromFastMode;
+@property (assign, nonatomic) long long replyBaseIn, replyBaseOut;     // tokens the provider reported for finished streams of this reply (continuations add up)
+@property (assign, nonatomic) long long streamInputEstimate;           // the app's estimate of the input of the current reply (0 = no reply under way)
 @property (assign, nonatomic) BOOL didRetryGoogleAuth;          // 403 recovery, step 1: fresh Google access token
 @property (copy, nonatomic) NSString *searchBlockedModelId;     // 403 recovery, step 2: this model refused the search tool
 @property (assign, nonatomic) BOOL dropUserProjectHeader;       // 403 recovery, step 3: the optional project ID was refused
@@ -1844,6 +1847,7 @@ static const CGFloat kDrawerWidthRatio = 0.62;
         if ([attachments isKindOfClass:[NSArray class]] && attachments.count > 0) {
             item[@"attachments"] = [self webAttachmentsFrom:attachments conversation:cid];
         }
+        if ([message[@"usage"] isKindOfClass:[NSDictionary class]]) item[@"usage"] = message[@"usage"];
         [list addObject:item];
     }
     [self callJS:@"load" args:@[list]];
@@ -2222,7 +2226,15 @@ static const CGFloat kDrawerWidthRatio = 0.62;
 - (void)usageTapped {
     [self.view endEditing:YES];
     if (self.navigationController.topViewController != self || self.navigationController.transitionCoordinator) return;
-    [self.navigationController pushViewController:[[TokenUsageViewController alloc] init] animated:YES];
+    TokenUsageViewController *usage = [[TokenUsageViewController alloc] init];
+    usage.modelId = self.model;
+    long long conversationTokens = [TokenInfo estimateTokensForText:[self effectiveSystemPrompt]];
+    for (NSDictionary *message in (NSArray *)self.conversation[@"messages"]) {
+        NSString *messageText = message[@"text"];
+        if ([messageText isKindOfClass:[NSString class]]) conversationTokens += [TokenInfo estimateTokensForText:messageText] + 4;
+    }
+    usage.conversationTokens = conversationTokens;
+    [self.navigationController pushViewController:usage animated:YES];
 }
 
 - (void)newChatTapped {
@@ -3278,6 +3290,9 @@ didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> 
     self.streamBuffer = [NSMutableString string];
     self.longReplyAccumulator = [NSMutableString string];
     self.longReplyContinuationCount = 0;
+    self.replyBaseIn = 0;
+    self.replyBaseOut = 0;
+    self.streamInputEstimate = 0;
     self.earlyEndContinuations = 0;
     self.streamRetryCount = 0;
     self.didRecoverModel404 = NO;
@@ -3477,13 +3492,16 @@ static NSString *const kDeniedModelsKey = @"deniedGeminiModels";
     stream.onLiveUsage = ^(long long inputTokens, long long outputTokens) {
         ChatViewController *me = weakSelf;
         if (!me || me.stream != weakStream) return;
-        [me callJS:@"tokens" args:@[@(inputTokens), @(outputTokens), @NO]];
+        [me callJS:@"tokens" args:@[@(me.replyBaseIn + inputTokens), @(me.replyBaseOut + outputTokens), @0]];
     };
     stream.onUsage = ^(long long inputTokens, long long outputTokens) {
         ChatViewController *me = weakSelf;
         if (!me || me.stream != weakStream) return;
         [AppSettings addDailyTokenUsage:(inputTokens + outputTokens)];
         [AppSettings recordTokenInput:inputTokens output:outputTokens];
+        me.replyBaseIn += inputTokens;
+        me.replyBaseOut += outputTokens;
+        [me callJS:@"tokens" args:@[@(me.replyBaseIn), @(me.replyBaseOut), @2]];
         [me updateDailyTokenPrompt];
         [DiagnosticLog log:@"usage: input=%lld output=%lld dayTotal=%lld", inputTokens, outputTokens, [AppSettings dailyTokenUsage]];
     };
@@ -3494,8 +3512,17 @@ static NSString *const kDeniedModelsKey = @"deniedGeminiModels";
         [me streamFinishedWithError:error status:status detail:detail];
     };
     [stream start];
-    // Until the provider reports its own count, show an estimate of the input (about 3.5 characters a token).
-    [self callJS:@"tokens" args:@[@((long long)(([self totalTextChars:turns] + system.length) / 3.5)), @0, @YES]];
+    // Until the provider reports its own count, show an estimate of the input.
+    long long estimatedInput = [TokenInfo estimateTokensForText:system];
+    for (NSDictionary *turn in turns) {
+        for (NSDictionary *part in turn[@"parts"]) {
+            NSString *partText = part[@"text"];
+            estimatedInput += [partText isKindOfClass:[NSString class]] ? [TokenInfo estimateTokensForText:partText] : 300;   // a picture or file part: about 300
+        }
+    }
+    estimatedInput += 8 * (long long)turns.count;   // the framing of each turn
+    self.streamInputEstimate = MAX(self.streamInputEstimate, self.replyBaseIn + estimatedInput);
+    [self callJS:@"tokens" args:@[@(self.replyBaseIn + estimatedInput), @0, @1]];
 }
 
 - (void)streamFinishedWithError:(GeminiStreamError)error status:(NSInteger)status detail:(NSString *)detail {
@@ -3741,9 +3768,27 @@ static NSString *const kDeniedModelsKey = @"deniedGeminiModels";
     [self appendAssistantMessage:text attachments:@[]];
 }
 
+// The tokens the reply that was just written used: the provider's figures, or an estimate when it reported none (then it is
+// also added to the day's totals so the usage page is not left empty).
+- (NSDictionary *)takeReplyUsageForText:(NSString *)text {
+    long long usedIn = self.replyBaseIn, usedOut = self.replyBaseOut, estimate = self.streamInputEstimate;
+    self.replyBaseIn = 0;
+    self.replyBaseOut = 0;
+    self.streamInputEstimate = 0;
+    if (usedIn + usedOut > 0) return @{ @"i": @(usedIn), @"o": @(usedOut), @"a": @NO };
+    if (estimate <= 0 || text.length == 0) return nil;
+    long long estOut = [TokenInfo estimateTokensForText:text];
+    [AppSettings addDailyTokenUsage:(estimate + estOut)];
+    [AppSettings recordTokenInput:estimate output:estOut];
+    [DiagnosticLog log:@"usage not reported by the provider: estimated input=%lld output=%lld", estimate, estOut];
+    return @{ @"i": @(estimate), @"o": @(estOut), @"a": @YES };
+}
+
 - (void)appendAssistantMessage:(NSString *)text attachments:(NSArray *)attachments {
     NSMutableDictionary *message = [@{ @"role": @"model", @"text": text ?: @"",
                                         @"ts": @([[NSDate date] timeIntervalSince1970]) } mutableCopy];
+    NSDictionary *replyUsage = [self takeReplyUsageForText:text];
+    if (replyUsage) message[@"usage"] = replyUsage;
     if (attachments.count > 0) message[@"attachments"] = attachments;
     NSMutableArray *messages = self.conversation[@"messages"];
     [messages addObject:message];

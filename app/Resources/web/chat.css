@@ -516,3 +516,7 @@ html.is-empty, html.is-empty body { overflow: hidden; height: 100%; overscroll-b
 .file .finfo { min-width: 0; }
 .file .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 620; }
 .file .fsize { font: 400 calc(11.5px * var(--uiscale)) var(--ui-font); color: var(--sec); margin-top: 2px; }
+
+/* tokens used by a reply */
+.usageline { margin: calc(6px * var(--uiscale)) 0 0 0; font: 400 calc(11.5px * var(--uiscale)) var(--ui-font); color: var(--sec); font-variant-numeric: tabular-nums; letter-spacing: .01em; white-space: pre-wrap; }
+.usageline:empty { display: none; }

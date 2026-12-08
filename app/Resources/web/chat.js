@@ -348,7 +348,7 @@
     if (!window.MD) { node.textContent = text; }
   }
 
-  function addAssistant(text, atts) {
+  function addAssistant(text, atts, usage) {
     var row = el('div', 'row assistant');
     var imageId = null;
     if (atts && atts.length) {
@@ -398,6 +398,9 @@
     if (text) {
       renderInto(body, text);
       row.appendChild(body);
+      if (usage && (Number(usage.i) > 0 || Number(usage.o) > 0)) {
+        row.appendChild(el('div', 'usageline', usageLineText(Number(usage.i) || 0, Number(usage.o) || 0, !!usage.a)));
+      }
     }
     row._text = text || '';
     msgsEl.appendChild(row);
@@ -510,46 +513,107 @@
     return inner;
   }
 
-  // Tokens used so far, shown beside "Thinking". The provider's own numbers are used when they have arrived; until then the
-  // input is the app's estimate and the output is estimated from the reasoning text received (about 3.5 characters a token).
+  // Tokens used by the reply being written. One state object per reply (row._ust): what the provider has reported
+  // (tokIn / tokOut, 0 = not yet), the app's estimate of the input, and the numbers the screen is counting up to. The output is
+  // the larger of the provider's figure and an estimate from the text written so far (reasoning + answer), because some providers
+  // only report their output count at the very end. Estimated figures are marked with "~".
   function formatTokens(n) {
     n = Math.max(0, Math.round(n));
     if (n < 1000) { return String(n); }
     if (n < 10000) { return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K'; }
-    return Math.round(n / 1000) + 'K';
+    if (n < 1000000) { return Math.round(n / 1000) + 'K'; }
+    return (n / 1000000).toFixed(2).replace(/\.?0+$/, '') + 'M';
   }
 
-  function tokenTotal(th) {
-    var input = th.tokIn || th.tokInEstimate || 0;
-    var output = th.tokOut || Math.round(((th.text || '').length) / 3.5);
-    return input + output;
+  // Characters to tokens, by script: plain ASCII is about 3.7 characters a token, accented Latin (Vietnamese) about 1.2,
+  // Chinese / Japanese / Korean about one, other scripts about 2.2, an emoji about 1.5.
+  function estTokens(s) {
+    if (!s) { return 0; }
+    var ascii = 0, latin = 0, cjk = 0, other = 0, astral = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c < 128) { ascii++; }
+      else if (c >= 0xD800 && c <= 0xDFFF) { astral++; }
+      else if (c < 0x250 || (c >= 0x1E00 && c <= 0x1EFF)) { latin++; }
+      else if ((c >= 0x3040 && c <= 0x30FF) || (c >= 0x3400 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF)) { cjk++; }
+      else { other++; }
+    }
+    return Math.ceil(ascii / 3.7 + latin / 1.2 + cjk + other / 2.2 + astral * 0.75);
+  }
+
+  function newUsage(row, th) {
+    return { row: row, th: th, c: null, tokIn: 0, tokOut: 0, tokInEst: 0, final: false, ended: false, shownIn: 0, shownOut: 0, timer: 0, line: null };
+  }
+
+  function usageNow(u) {
+    var written = 0;
+    if (u.th) { written += estTokens(u.th.text); }
+    if (u.c) { written += estTokens(u.c.text + u.c.pending); }
+    var input = u.tokIn || u.tokInEst || 0;
+    var output = (u.final && u.tokOut) ? u.tokOut : Math.max(u.tokOut || 0, written);
+    return { i: input, o: output, approx: !(u.tokIn > 0 && u.final && u.tokOut > 0) };
+  }
+
+  function usageLineText(i, o, approx) {
+    return '\u2191 ' + formatTokens(i) + '   \u2193 ' + formatTokens(o) + '   \u00b7   ' + (approx ? '~' : '') + formatTokens(i + o) + ' ' + (S.tokenWord || 'token');
   }
 
   function tokenText(th, shown) {
-    var total = (shown === undefined) ? tokenTotal(th) : shown;
+    var u = th && th.ust;
+    if (!u) { return ''; }
+    var d = usageNow(u);
+    var total = (shown === undefined) ? d.i + d.o : shown;
     if (total <= 0) { return ''; }
-    var approx = !(th.tokIn && th.tokOut);
-    return (approx ? '~' : '') + formatTokens(total) + ' ' + (S.tokenWord || 'token');
+    return (d.approx ? '~' : '') + formatTokens(total) + ' ' + (S.tokenWord || 'token');
   }
 
-  // The shown number counts up towards the latest figure a few times a second, so it moves while the model is thinking
-  // even though the figures arrive in jumps.
-  function updateThinkTokens(th) {
-    if (!th || th.done) { return; }
-    th.tokShown = th.tokShown || 0;
-    if (!th.tokTimer) {
-      th.tokTimer = setInterval(function () {
-        if (th.done) { clearInterval(th.tokTimer); th.tokTimer = 0; return; }
-        var target = tokenTotal(th);
-        if (th.tokShown !== target) {
-          var gap = target - th.tokShown;
-          th.tokShown = Math.abs(gap) < 8 ? target : th.tokShown + Math.ceil(gap * 0.3);
+  function easeToward(cur, target) {
+    var gap = target - cur;
+    if (!gap) { return cur; }
+    if (Math.abs(gap) < 8) { return target; }
+    return cur + (gap > 0 ? Math.ceil(gap * 0.3) : Math.floor(gap * 0.3));
+  }
+
+  // The shown numbers count up towards the latest figures a few times a second, so they keep moving while the model thinks and
+  // writes even though the provider's figures arrive in jumps. The same numbers go beside "Thinking" / "Thought for N s" and
+  // under the answer.
+  function stepUsage(u) {
+    var d = usageNow(u);
+    u.shownIn = easeToward(u.shownIn, d.i);
+    u.shownOut = easeToward(u.shownOut, d.o);
+    var total = u.shownIn + u.shownOut;
+    if (total > 0) {
+      if (!u.line && u.row && u.row.parentNode) {
+        u.line = el('div', 'usageline');
+        var after = u.row.querySelector('.body');
+        if (after && after.nextSibling) { u.row.insertBefore(u.line, after.nextSibling); } else { u.row.appendChild(u.line); }
+      }
+      if (u.line) {
+        var text = usageLineText(u.shownIn, u.shownOut, d.approx);
+        if (u.line.textContent !== text) { u.line.textContent = text; }
+      }
+      var th = u.th;
+      if (th && th.root && th.root.parentNode) {
+        var tk = (d.approx ? '~' : '') + formatTokens(total) + ' ' + (S.tokenWord || 'token');
+        if (th.done) {
+          if (th.secs) {
+            var done = (S.thoughtFor || S.thoughtShort).replace('%d', th.secs) + ' \u00b7 ' + tk;
+            if (th.b.textContent !== done) { th.b.textContent = done; th.live.textContent = done; }
+          }
+        } else {
+          var live = S.thinking + ' \u00b7 ' + tk;
+          if (th.a.textContent !== live) { th.a.textContent = live; }
         }
-        var t = tokenText(th, th.tokShown);
-        var label = t ? (S.thinking + ' \u00b7 ' + t) : S.thinking;
-        if (th.a.textContent !== label) { th.a.textContent = label; }
-      }, 120);
+      }
     }
+    var settled = u.shownIn === d.i && u.shownOut === d.o;
+    if (settled && (u.ended || !u.row || !u.row.parentNode) && u.timer) { clearInterval(u.timer); u.timer = 0; }
+  }
+
+  function updateThinkTokens(th) {
+    var u = th && th.ust;
+    if (!u) { return; }
+    if (!u.timer) { u.timer = setInterval(function () { stepUsage(u); }, 120); }
   }
 
   function feedThought(th, s) {
@@ -597,8 +661,8 @@
     var th = row && row._thinking;
     if (!th || th.done) { return; }
     th.done = true;
-    if (th.tokTimer) { clearInterval(th.tokTimer); th.tokTimer = 0; }
     var secs = Math.max(1, Math.round((Date.now() - th.start) / 1000));
+    th.secs = secs;
     if (!th.lines.length && Date.now() - th.start < 2000) {   // an instant answer: nothing to say about it
       if (th.root.parentNode) { th.root.parentNode.removeChild(th.root); }
       row._thinking = null;
@@ -679,6 +743,7 @@
       finishThinking(c.row);
       renderInto(c.content, text);
       c.row._text = text;
+      if (c.row._ust) { c.row._ust.ended = true; if (!c.row._ust.timer) { c.row._ust.timer = setInterval(function () { stepUsage(c.row._ust); }, 120); } stepUsage(c.row._ust); }
       buildActions(c.row);
       applyCollapseIfNeeded(c.row, c.body);
     }
@@ -725,7 +790,7 @@
         if (list[i].role === 'user') {
           addUser(list[i].text, list[i].attachments, list[i].index !== undefined ? list[i].index : i);
         } else {
-          addAssistant(list[i].text, list[i].attachments);
+          addAssistant(list[i].text, list[i].attachments, list[i].usage);
         }
       }
       refreshRegenerate();
@@ -761,8 +826,12 @@
       row.appendChild(th.root);
       row.appendChild(body);
       row._thinking = th;
+      var ust = newUsage(row, th);
+      th.ust = ust;
+      row._ust = ust;
       msgsEl.appendChild(row);
       current = { row: row, body: body, content: content, dot: dot, status: null, text: '', pending: '', pacer: null, timer: null, rendered: false };
+      ust.c = current;
       refreshRegenerate();
       updateJump();
     },
@@ -796,16 +865,20 @@
     },
 
     // Token counts for the reply being written: what the provider has reported (0 = not yet) and the app's estimate of the input.
-    tokens: function (inputTokens, outputTokens, inputEstimate) {
+    // mode 1: the app's estimate of the input; 0: figures reported so far by the provider; 2: the provider's final figures.
+    tokens: function (inputTokens, outputTokens, mode) {
       if (!current || !current.row) { return; }
-      var th = current.row._thinking;
-      if (!th) { return; }
-      if (inputEstimate) { th.tokInEstimate = Number(inputTokens) || 0; }
+      var u = current.row._ust;
+      if (!u) { return; }
+      var tin = Number(inputTokens) || 0, tout = Number(outputTokens) || 0;
+      if (mode === 1 || mode === true) { u.tokInEst = tin; }
       else {
-        if (Number(inputTokens) > 0) { th.tokIn = Number(inputTokens); }
-        if (Number(outputTokens) > 0) { th.tokOut = Number(outputTokens); }
+        if (tin > 0) { u.tokIn = tin; }
+        if (tout > 0) { u.tokOut = tout; }
+        u.final = (mode === 2);
       }
-      updateThinkTokens(th);
+      if (!u.timer) { u.timer = setInterval(function () { stepUsage(u); }, 120); }
+      stepUsage(u);
     },
 
     notice: function (msg) { toast(msg); },

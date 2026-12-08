@@ -473,6 +473,17 @@ static NSString *const kUsageHoursKey = @"tokenUsageHours";
     return @{@"days": dayList, @"hours": hourList};
 }
 
++ (void)saveRateLimitHeaders:(NSDictionary<NSString *, NSString *> *)headers model:(NSString *)model {
+    if (headers.count == 0) return;
+    [[NSUserDefaults standardUserDefaults] setObject:@{ @"headers": headers, @"at": @([[NSDate date] timeIntervalSince1970]), @"model": model ?: @"" }
+                                              forKey:@"apiRateLimitInfo"];
+}
+
++ (NSDictionary *)rateLimitInfo {
+    NSDictionary *info = [[NSUserDefaults standardUserDefaults] dictionaryForKey:@"apiRateLimitInfo"];
+    return [info[@"headers"] isKindOfClass:[NSDictionary class]] ? info : nil;
+}
+
 + (long long)dailyTokenBudget {
     id budgetObject = [[NSUserDefaults standardUserDefaults] objectForKey:kDailyBudgetKey];
     long long value = [budgetObject longLongValue];

@@ -7,6 +7,8 @@
 
 @interface SystemPromptViewController () <UITextViewDelegate, UIDocumentPickerDelegate>
 @property (strong, nonatomic) UIButton *importButton;
+@property (strong, nonatomic) UIButton *deleteButton;
+@property (copy, nonatomic) NSString *tailText;        // a very large text: what comes after the part shown in the editor, kept as it is
 @property (strong, nonatomic) UILabel *hintLabel;
 @property (strong, nonatomic) UITextView *textView;
 @property (strong, nonatomic) UILabel *placeholderLabel;
@@ -42,6 +44,18 @@
     self.importButton.layer.borderColor = [Theme accent].CGColor;
     [self.importButton addTarget:self action:@selector(importTapped) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:self.importButton];
+
+    self.deleteButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    [self.deleteButton setTitle:L(@"instr_delete_button") forState:UIControlStateNormal];
+    [self.deleteButton setTitleColor:[Theme error] forState:UIControlStateNormal];
+    [self.deleteButton setTitleColor:[[Theme error] colorWithAlphaComponent:0.35] forState:UIControlStateDisabled];
+    self.deleteButton.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    self.deleteButton.layer.cornerRadius = MR(12, 21);
+    self.deleteButton.layer.borderWidth = 1.5;
+    self.deleteButton.layer.borderColor = [Theme error].CGColor;
+    [self.deleteButton addTarget:self action:@selector(deleteTapped) forControlEvents:UIControlEventTouchUpInside];
+    self.deleteButton.accessibilityLabel = L(@"instr_delete_button");
+    [self.view addSubview:self.deleteButton];
 
     self.textView = [[UITextView alloc] init];
     self.textView.backgroundColor = [Theme surface];
@@ -83,7 +97,7 @@
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
-    NSString *finalText = self.largeMode ? self.fullText : self.textView.text;   // a large text is kept whole, never the preview
+    NSString *finalText = [self currentFullText];   // a large text is kept whole: the edited beginning plus the untouched rest
     if (self.perConversation) {
         if (self.onSave) self.onSave([AppSettings cleanedPrompt:finalText]);
     } else {
@@ -113,20 +127,52 @@ static NSUInteger CountLines(NSString *text) {
 - (void)showPromptText:(NSString *)text {
     NSString *clean = [AppSettings cleanedPrompt:text];
     if (clean.length > kEditableLimitChars) {
+        // Only the beginning goes into the editor (a text view with millions of characters would freeze the screen); it can be
+        // edited, and the rest is kept as it is and joined back when saving.
         self.largeMode = YES;
         self.fullText = clean;
         self.largeLineCount = CountLines(clean);
         NSRange safe = [clean rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, kPreviewChars)];
-        self.textView.text = [[clean substringWithRange:safe] stringByAppendingString:@"\n\n…"];
-        self.textView.editable = NO;
+        self.textView.text = [clean substringWithRange:safe];
+        self.tailText = [clean substringFromIndex:NSMaxRange(safe)];
+        self.textView.editable = YES;
     } else {
         self.largeMode = NO;
         self.fullText = nil;
+        self.tailText = nil;
         self.textView.editable = YES;
         self.textView.text = clean;
     }
     self.placeholderLabel.hidden = self.textView.text.length > 0;
     [self updateCounter];
+    [self updateDeleteState];
+}
+
+- (NSString *)currentFullText {
+    if (!self.largeMode) return self.textView.text ?: @"";
+    return [(self.textView.text ?: @"") stringByAppendingString:self.tailText ?: @""];
+}
+
+- (void)updateDeleteState {
+    BOOL hasText = [self currentFullText].length > 0;
+    self.deleteButton.enabled = hasText;
+    self.deleteButton.layer.borderColor = (hasText ? [Theme error] : [[Theme error] colorWithAlphaComponent:0.35]).CGColor;
+}
+
+- (void)deleteTapped {
+    [self.view endEditing:YES];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:L(@"instr_delete_title") message:L(@"instr_delete_msg") preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:L(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:L(@"instr_delete_confirm") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        SystemPromptViewController *me = weakSelf;
+        if (!me) return;
+        [me showPromptText:@""];
+        // saved at once, so leaving the screen by any way keeps the deletion
+        if (me.perConversation) { if (me.onSave) me.onSave(@""); }
+        else [AppSettings setSystemPrompt:@""];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -139,7 +185,10 @@ static NSUInteger CountLines(NSString *text) {
 
     CGSize hint = [self.hintLabel sizeThatFits:CGSizeMake(width - 32, CGFLOAT_MAX)];
     self.hintLabel.frame = CGRectMake(16, 14, width - 32, ceil(hint.height));
-    self.importButton.frame = CGRectMake(16, CGRectGetMaxY(self.hintLabel.frame) + 12, width - 32, 42);
+    CGFloat deleteWidth = MIN(150, MAX(96, (width - 32) * 0.34));
+    CGFloat buttonsTop = CGRectGetMaxY(self.hintLabel.frame) + 12;
+    self.importButton.frame = CGRectMake(16, buttonsTop, width - 32 - deleteWidth - 10, 42);
+    self.deleteButton.frame = CGRectMake(width - 16 - deleteWidth, buttonsTop, deleteWidth, 42);
     CGFloat top = CGRectGetMaxY(self.importButton.frame) + 12;
     self.counterLabel.frame = CGRectMake(16, height - bottom - 24, width - 32, 18);
     self.textView.frame = CGRectMake(16, top, width - 32, MAX(80, height - bottom - 30 - top));
@@ -149,7 +198,7 @@ static NSUInteger CountLines(NSString *text) {
 
 - (void)updateCounter {
     if (self.largeMode) {
-        self.counterLabel.text = [NSString stringWithFormat:L(@"instr_large_counter"), (unsigned long)self.fullText.length, (unsigned long)self.largeLineCount];
+        self.counterLabel.text = [NSString stringWithFormat:L(@"instr_large_counter"), (unsigned long)[self currentFullText].length, (unsigned long)self.tailText.length];
         self.counterLabel.textColor = [Theme secondaryText];
         return;
     }
@@ -193,6 +242,7 @@ static NSUInteger CountLines(NSString *text) {
     }
     self.placeholderLabel.hidden = textView.text.length > 0;
     [self updateCounter];
+    [self updateDeleteState];
 }
 
 #pragma mark - Import from a file
@@ -214,7 +264,7 @@ static NSUInteger CountLines(NSString *text) {
 
 - (void)importFromURL:(NSURL *)url {
     __weak typeof(self) weakSelf = self;
-    [InstructionFile importFromURL:url presenter:self existing:(self.largeMode ? self.fullText : self.textView.text) apply:^(NSString *finalText) {
+    [InstructionFile importFromURL:url presenter:self existing:[self currentFullText] apply:^(NSString *finalText) {
         SystemPromptViewController *me = weakSelf;
         if (!me) return;
         [me showPromptText:finalText];

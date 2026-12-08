@@ -45,6 +45,19 @@ body{padding:16px calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-a
 .bar{margin:14px 0 4px;height:8px;border-radius:99px;background:var(--sel);overflow:hidden;display:flex}
 .bar i{display:block;height:100%;transition:width .6s var(--ux-ease)}
 .note{margin:14px 6px 0;font-size:12.5px;line-height:1.45;color:var(--sec)}
+.limits{margin-top:14px;border-radius:22px;background:var(--card);box-shadow:0 0 0 1px var(--border);padding:14px 16px 8px}
+.limits h2{margin:0 0 4px;font-size:15px;font-weight:750;letter-spacing:-.01em}
+.limits h2:not(:first-child){margin-top:18px}
+.lrow{display:flex;align-items:baseline;gap:10px;min-height:42px;padding:9px 0}
+.lrow+.lrow{border-top:1px solid var(--border)}
+.lrow .k{flex:1;font-size:14px;font-weight:600}
+.lrow .v{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;word-break:break-all}
+.lsub{margin:-4px 0 8px;font-size:12px;color:var(--sec);line-height:1.4}
+.meter{height:7px;border-radius:99px;background:var(--sel);overflow:hidden;margin:2px 0 8px}
+.meter i{display:block;height:100%;border-radius:99px;background:var(--accent);transition:width .7s var(--ux-ease)}
+.meter i.warn{background:var(--up)}
+.rname{font-size:14px;font-weight:650;margin-top:8px}
+.rmeta{font-size:12px;color:var(--sec);margin:2px 0 6px;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}
 </style>
 </head>
@@ -80,6 +93,7 @@ body{padding:16px calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-a
     <div class="srow"><span class="pip" style="background:var(--text)"></span><span class="k" id="kTot"></span><span class="v" id="vTot">0</span></div>
   </div>
   <p class="note" id="note"></p>
+  <div class="limits" id="limits"></div>
 </div>
 <script>
 (function () {
@@ -244,6 +258,45 @@ body{padding:16px calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-a
   });
   window.addEventListener('resize', function () { size(); place(0); paint(); });
   if (!any) document.getElementById('note').textContent = S.empty + ' ' + S.note;
+
+  // ---- limits of the model and what the API reports ----
+  (function limits() {
+    var L = D.limits || {}, box = document.getElementById('limits');
+    function n(v) { return Number(v).toLocaleString('en-US'); }
+    function row(k, v) { var r = document.createElement('div'); r.className = 'lrow'; var a = document.createElement('span'); a.className = 'k'; a.textContent = k; var b = document.createElement('span'); b.className = 'v'; b.textContent = v; r.appendChild(a); r.appendChild(b); return r; }
+    function head(t) { var h = document.createElement('h2'); h.textContent = t; return h; }
+    function sub(t) { var p = document.createElement('p'); p.className = 'lsub'; p.textContent = t; return p; }
+    function meter(frac, warn) { var m = document.createElement('div'); m.className = 'meter'; var i = document.createElement('i'); if (warn) { i.className = 'warn'; } i.style.width = Math.max(0, Math.min(100, frac * 100)) + '%'; m.appendChild(i); return m; }
+    box.appendChild(head(S.limTitle));
+    box.appendChild(sub((L.api ? S.limApi : S.limBuiltin)));
+    box.appendChild(row(S.limModel, L.model || S.limUnknown));
+    box.appendChild(row(S.limContext, L.context > 0 ? n(L.context) + ' ' + S.tokenWord : S.limUnknown));
+    box.appendChild(row(S.limOut, L.maxOut > 0 ? n(L.maxOut) + ' ' + S.tokenWord : S.limUnknown));
+    if (L.setting > 0) { box.appendChild(row(S.limSetting, n(L.setting) + ' ' + S.tokenWord)); }
+    if (L.chat > 0) {
+      var frac = L.context > 0 ? L.chat / L.context : 0;
+      box.appendChild(row(S.limChat, '~' + n(L.chat) + (L.context > 0 ? ' / ' + n(L.context) + ' (' + (frac * 100).toFixed(frac < 0.1 ? 1 : 0) + '%)' : '')));
+      if (L.context > 0) { box.appendChild(meter(frac, frac > 0.8)); }
+    }
+    box.appendChild(head(S.rateTitle));
+    var rows = L.rate || [];
+    var names = { req: S.rateReq, tok: S.rateTok, 'in': S.rateIn, out: S.rateOut };
+    if (!rows.length && !(L.raw && L.raw.length)) { box.appendChild(sub(S.rateNone)); return; }
+    rows.forEach(function (r) {
+      var lim = Number(r.limit), left = Number(r.left);
+      var name = document.createElement('div'); name.className = 'rname'; name.textContent = names[r.k] || r.k; box.appendChild(name);
+      var meta = document.createElement('div'); meta.className = 'rmeta';
+      var parts = [];
+      if (r.limit !== '') { parts.push((isNaN(lim) ? r.limit : n(lim))); }
+      if (r.left !== '') { parts.push(S.rateLeft + ' ' + (isNaN(left) ? r.left : n(left))); }
+      if (r.reset) { parts.push(S.rateReset + ' ' + r.reset); }
+      meta.textContent = parts.join('  \u00b7  ');
+      if (lim > 0 && r.left !== '' && !isNaN(left)) { box.appendChild(meter(left / lim, left / lim < 0.15)); }
+      box.appendChild(meta);
+    });
+    (L.raw || []).forEach(function (r) { box.appendChild(row(r.name, r.value)); });
+    if (L.rateAt) { var d = new Date(L.rateAt * 1000); box.appendChild(sub(S.rateAt + ': ' + d.toLocaleString())); }
+  })();
   size();
   select(2, false, true);
 })();
