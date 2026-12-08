@@ -715,7 +715,7 @@ static NSRange RangeWithFences(NSString *text, NSRange block) {
         }
         if (made >= kMaxFilesPerReply) continue;
         NSArray *argParts = [arg componentsSeparatedByString:@"|"];
-        BOOL asBase64 = argParts.count > 1 && [[Trimmed(argParts[1]).lowercaseString] hasPrefix:@"base64"];
+        BOOL asBase64 = argParts.count > 1 && [Trimmed(argParts[1]).lowercaseString hasPrefix:@"base64"];
         NSString *name = SafeFileName(Trimmed(argParts.firstObject), [NSString stringWithFormat:@"file-%lu.txt", (unsigned long)made + 1]);
         if (name.pathExtension.length == 0) name = [name stringByAppendingString:@".txt"];
         NSData *data = BuildFile(name, body, asBase64);
