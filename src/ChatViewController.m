@@ -7,6 +7,7 @@
 #import "KeyStore.h"
 #import "GoogleAuth.h"
 #import "FileBlocks.h"
+#import "FileWriter.h"
 #import "TokenUsageViewController.h"
 #import "ImageGenerator.h"
 #import "GeminiClient.h"
@@ -1933,7 +1934,17 @@ static const CGFloat kDrawerWidthRatio = 0.62;
             BOOL visible = self2.conversation == conversation;
             if (data.length > 0) {
                 NSString *errorKey = nil;
-                NSDictionary *att = [AttachmentStore importImageData:data name:@"generated-image.jpg" conversation:cid errorKey:&errorKey];
+                NSDictionary *att = nil;
+                NSString *wanted = [job[@"format"] isKindOfClass:[NSString class]] ? job[@"format"] : @"";
+                if ([@[@"gif", @"bmp", @"tif", @"tiff", @"ico"] containsObject:wanted]) {
+                    // a format the chat cannot show inline: a downloadable file card instead
+                    NSData *converted = [FileWriter convertImageData:data toExtension:wanted];
+                    if (converted.length > 0) {
+                        att = [AttachmentStore importGeneratedFileData:converted name:[@"generated-image." stringByAppendingString:wanted]
+                                                                  mime:[FileWriter mimeForExtension:wanted] conversation:cid errorKey:&errorKey];
+                    }
+                }
+                if (!att) att = [AttachmentStore importImageData:data name:@"generated-image.jpg" conversation:cid errorKey:&errorKey];
                 if (att && messageIndex < messages.count) {
                     NSMutableDictionary *message = messages[messageIndex];
                     NSMutableArray *list = [message[@"attachments"] isKindOfClass:[NSArray class]] ? [message[@"attachments"] mutableCopy] : [NSMutableArray array];

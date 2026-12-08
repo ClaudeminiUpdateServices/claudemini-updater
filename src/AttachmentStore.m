@@ -1,4 +1,5 @@
 #import "AttachmentStore.h"
+#import "FileReader.h"
 #import <UIKit/UIKit.h>
 #import <ImageIO/ImageIO.h>
 #import <AVFoundation/AVFoundation.h>
@@ -207,13 +208,12 @@ static BOOL WriteUTF8StringToPath(NSString *string, NSString *filePath) {
 #pragma mark - Documents
 
 + (NSSet *)imageExtensions {
-    return [NSSet setWithObjects:@"jpg", @"jpeg", @"png", @"gif", @"heic", @"heif", @"webp", @"tif", @"tiff", @"bmp", nil];
+    return [NSSet setWithObjects:@"jpg", @"jpeg", @"png", @"gif", @"heic", @"heif", @"webp", @"tif", @"tiff", @"bmp", @"ico", @"psd", nil];
 }
 
-// Formats Gemini cannot read and that we cannot unpack either: better to say so than to send garbage.
+// Only sound is left out; every other format is read as far as it can be (see FileReader) or summarised.
 + (NSSet *)unsupportedExtensions {
-    return [NSSet setWithObjects:@"doc", @"xls", @"xlsx", @"ppt", @"odt", @"ods", @"odp", @"pages", @"numbers", @"key", @"rtf",
-            @"rar", @"7z", @"mp3", @"m4a", @"wav", @"avi", @"exe", @"dmg", @"ipa", @"deb", nil];
+    return [NSSet setWithObjects:@"mp3", @"m4a", @"wav", @"aac", @"flac", @"ogg", @"wma", @"aiff", nil];
 }
 
 + (NSString *)decodeText:(NSData *)data {
@@ -356,6 +356,11 @@ static BOOL WriteUTF8StringToPath(NSString *string, NSString *filePath) {
         if (scoped) [url stopAccessingSecurityScopedResource];
         return video;
     }
+    if ([@[@"avi", @"mkv", @"wmv", @"flv", @"webm"] containsObject:ext]) {
+        NSString *videoError = nil;
+        NSDictionary *video = [self importVideoAtURL:url conversation:conversationId errorKey:&videoError];
+        if (video) { if (scoped) [url stopAccessingSecurityScopedResource]; return video; }   // AVFoundation could play it; otherwise the summary below
+    }
     NSData *data = [NSData dataWithContentsOfURL:url options:NSDataReadingMappedIfSafe error:nil];
     if (scoped) [url stopAccessingSecurityScopedResource];
 
@@ -363,10 +368,22 @@ static BOOL WriteUTF8StringToPath(NSString *string, NSString *filePath) {
     if (data.length == 0) { if (errorKey) *errorKey = @"att_err_empty"; return nil; }
 
     if ([[self imageExtensions] containsObject:ext]) {
-        return [self importImageData:data name:name conversation:conversationId errorKey:errorKey];
+        NSString *imageError = nil;
+        NSDictionary *image = [self importImageData:data name:name conversation:conversationId errorKey:&imageError];
+        if (image) return image;
+        if (![@[@"ico", @"psd", @"webp", @"tif", @"tiff", @"bmp"] containsObject:ext]) {
+            if (errorKey) *errorKey = imageError;
+            return nil;
+        }
+        // the system cannot decode it: fall through to the summary
     }
 
-    if ([ext isEqualToString:@"pdf"]) {
+    BOOL aiIsPDF = NO;
+    if ([ext isEqualToString:@"ai"] && data.length > 4) {
+        NSData *aiHead = [data subdataWithRange:NSMakeRange(0, MIN(data.length, (NSUInteger)1024))];
+        aiIsPDF = [aiHead rangeOfData:[NSData dataWithBytes:"%PDF" length:4] options:0 range:NSMakeRange(0, aiHead.length)].location != NSNotFound;
+    }
+    if ([ext isEqualToString:@"pdf"] || aiIsPDF) {
         if (data.length > kMaxPDFBytes) { if (errorKey) *errorKey = @"att_err_too_large"; return nil; }
         NSData *head = [data subdataWithRange:NSMakeRange(0, MIN(data.length, (NSUInteger)1024))];
         if ([head rangeOfData:[NSData dataWithBytes:"%PDF" length:4] options:0 range:NSMakeRange(0, head.length)].location == NSNotFound) {
@@ -407,9 +424,37 @@ static BOOL WriteUTF8StringToPath(NSString *string, NSString *filePath) {
         return nil;
     }
 
-    if (data.length > kMaxTextFileBytes) { if (errorKey) *errorKey = @"att_err_too_large"; return nil; }
+    // Apple documents (Pages / Numbers / Keynote) carry a preview picture: the model can look at that.
+    if ([@[@"pages", @"numbers", @"key"] containsObject:ext]) {
+        NSData *preview = [FileReader previewImageForData:data];
+        if (preview.length > 0) {
+            NSString *previewError = nil;
+            NSDictionary *img = [self importImageData:preview name:name conversation:conversationId errorKey:&previewError];
+            if (img) return img;
+        }
+    }
+
+    // Readers for formats that are text inside a container (XLSX, ODF, EPUB, RTF, TAR, GZ, SQLite).
+    if (data.length <= kMaxZipFileBytes) {
+        NSString *readText = [FileReader textForData:data extension:ext name:name];
+        if (readText.length > 0) {
+            return [self saveText:readText name:name conversation:conversationId errorKey:errorKey];
+        }
+    }
+
+    // Binary by nature, or unreadable as text: a summary with the size, checksum and the readable strings.
+    if ([FileReader isBinaryExtension:ext]) {
+        return [self saveText:[FileReader summaryForData:data name:name] name:name conversation:conversationId errorKey:errorKey];
+    }
+
+    if (data.length > kMaxTextFileBytes) {
+        // too big to read as text: summary instead of a refusal
+        return [self saveText:[FileReader summaryForData:data name:name] name:name conversation:conversationId errorKey:errorKey];
+    }
     NSString *text = [self decodeText:data];
-    if (!text) { if (errorKey) *errorKey = @"att_err_unsupported"; return nil; }
+    if (!text) {
+        return [self saveText:[FileReader summaryForData:data name:name] name:name conversation:conversationId errorKey:errorKey];
+    }
     return [self saveText:text name:name conversation:conversationId errorKey:errorKey];
 }
 

@@ -63,7 +63,7 @@
 "att_err_limit" = "You can attach up to %ld files per message.";
 "att_err_budget" = "The total size of images and PDFs in one message is too large. Remove some files or send them in another message.";
 "att_err_too_large" = "This file is too large. PDF up to 10 MB, Word/PowerPoint up to 15 MB, text up to 4 MB.";
-"att_err_unsupported" = "This format isn't supported. Export it to PDF and try again (supported: images, PDF, Word .docx, PowerPoint .pptx, text).";
+"att_err_unsupported" = "Audio files are not supported. Everything else can be sent: images, PDF, Word, Excel, PowerPoint, text, code, archives, databases, short videos and binary files (the AI gets a summary).";
 "att_err_unreadable" = "Couldn't read this file. It may be damaged or not downloaded to this device.";
 "att_err_empty" = "This file is empty.";
 "att_err_no_text" = "No text found in this file. If it is a scan, send it as a PDF or a photo.";

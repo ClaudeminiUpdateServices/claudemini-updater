@@ -63,7 +63,7 @@
 "att_err_limit" = "Mỗi tin nhắn tối đa %ld tệp.";
 "att_err_budget" = "Tổng dung lượng ảnh, PDF và khung hình video trong một tin nhắn quá lớn. Hãy bớt tệp hoặc gửi ở tin nhắn khác.";
 "att_err_too_large" = "Tệp này quá lớn. PDF tối đa 10 MB, Word/PowerPoint tối đa 15 MB, văn bản tối đa 4 MB, video tối đa 100 MB và 120 giây.";
-"att_err_unsupported" = "Chưa hỗ trợ định dạng này. Hỗ trợ: ảnh, PDF, Word .docx, PowerPoint .pptx, văn bản và video MOV/MP4.";
+"att_err_unsupported" = "Chưa hỗ trợ tệp âm thanh. Các định dạng khác đều gửi được: ảnh, PDF, Word, Excel, PowerPoint, văn bản, mã nguồn, nén, cơ sở dữ liệu, video ngắn và tệp nhị phân (AI nhận bản tóm tắt).";
 "att_err_unreadable" = "Không đọc được tệp này. Tệp có thể bị hỏng hoặc không tải về máy được.";
 "att_err_empty" = "Tệp này trống.";
 "att_err_no_text" = "Không tìm thấy chữ trong tệp này. Nếu đó là bản scan, hãy gửi dưới dạng PDF hoặc ảnh.";

@@ -1,6 +1,9 @@
 #import "FileBlocks.h"
+#import "FileWriter.h"
 #import "AttachmentStore.h"
 #import "DiagnosticLog.h"
+
+static NSArray<NSDictionary *> *EntriesFromBody(NSString *body);
 
 static const NSUInteger kMaxFilesPerReply = 12;
 static const NSUInteger kMaxFileBytes = 40 * 1024 * 1024;
@@ -117,6 +120,8 @@ static NSString *const kXlsxStyles =
 #pragma mark - Writers
 
 @implementation FileBlocks
+
++ (NSArray<NSDictionary *> *)archiveEntriesFromBody:(NSString *)body { return EntriesFromBody(body); }
 
 + (NSData *)zipDataWithEntries:(NSArray<NSDictionary *> *)entries {
     NSMutableData *out = [NSMutableData data];
@@ -583,51 +588,59 @@ static NSString *StripFences(NSString *body) {
 }
 
 static NSString *MimeForName(NSString *name) {
-    NSString *ext = name.pathExtension.lowercaseString;
-    NSDictionary *map = @{ @"docx": @"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                           @"xlsx": @"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                           @"pptx": @"application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                           @"zip": @"application/zip", @"csv": @"text/csv", @"json": @"application/json", @"html": @"text/html",
-                           @"md": @"text/markdown", @"xml": @"application/xml", @"svg": @"image/svg+xml" };
-    return map[ext] ?: @"text/plain";
+    return [FileWriter mimeForExtension:name.pathExtension];
 }
 
-static NSData *BuildFile(NSString *name, NSString *body) {
+// [[[entry: path/name.ext]]] starts each file inside an archive; returns @[ @{ name, data } ].
+static NSArray<NSDictionary *> *EntriesFromBody(NSString *body) {
+    NSMutableArray *entries = [NSMutableArray array];
+    __block NSString *entryName = nil;
+    NSMutableString *entryBody = [NSMutableString string];
+    void (^flush)(void) = ^{
+        if (!entryName) return;
+        NSString *content = StripFences(entryBody);
+        while ([content hasPrefix:@"\n"]) content = [content substringFromIndex:1];
+        while ([content hasSuffix:@"\n"]) content = [content substringToIndex:content.length - 1];
+        [entries addObject:@{ @"name": entryName, @"data": UTF8([content stringByAppendingString:@"\n"]) }];
+    };
+    for (NSString *line in LinesOf(body)) {
+        NSString *t = Trimmed(line);
+        if ([t.lowercaseString hasPrefix:@"[[[entry:"] && [t hasSuffix:@"]]]"]) {
+            flush();
+            NSString *path = Trimmed([t substringWithRange:NSMakeRange(9, t.length - 12)]);
+            NSMutableArray *parts = [NSMutableArray array];
+            for (NSString *p in [[path stringByReplacingOccurrencesOfString:@"\\" withString:@"/"] componentsSeparatedByString:@"/"]) {
+                if (p.length == 0 || [p isEqualToString:@"."] || [p isEqualToString:@".."]) continue;   // no absolute paths, no ..
+                [parts addObject:p];
+            }
+            entryName = parts.count ? [parts componentsJoinedByString:@"/"] : [NSString stringWithFormat:@"file%lu.txt", (unsigned long)entries.count + 1];
+            [entryBody setString:@""];
+        } else if (entryName) {
+            [entryBody appendFormat:@"%@\n", line];
+        }
+    }
+    flush();
+    return entries;
+}
+
+static NSData *BuildFile(NSString *name, NSString *body, BOOL base64) {
     NSString *ext = name.pathExtension.lowercaseString;
+    if (base64) {
+        NSString *raw = [[StripFences(body) componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] componentsJoinedByString:@""];
+        return [[NSData alloc] initWithBase64EncodedString:raw options:NSDataBase64DecodingIgnoreUnknownCharacters];
+    }
     if ([ext isEqualToString:@"docx"]) return [FileBlocks docxDataFromMarkdown:StripFences(body)];
     if ([ext isEqualToString:@"xlsx"]) return [FileBlocks xlsxDataFromText:StripFences(body)];
     if ([ext isEqualToString:@"pptx"]) return [FileBlocks pptxDataFromText:StripFences(body)];
     if ([ext isEqualToString:@"zip"]) {
-        // [[[entry: path/name.ext]]] starts each file inside the archive
-        NSMutableArray *entries = [NSMutableArray array];
-        __block NSString *entryName = nil;
-        NSMutableString *entryBody = [NSMutableString string];
-        void (^flush)(void) = ^{
-            if (!entryName) return;
-            NSString *content = StripFences(entryBody);
-            while ([content hasPrefix:@"\n"]) content = [content substringFromIndex:1];
-            while ([content hasSuffix:@"\n"]) content = [content substringToIndex:content.length - 1];
-            [entries addObject:@{ @"name": entryName, @"data": UTF8([content stringByAppendingString:@"\n"]) }];
-        };
-        for (NSString *line in LinesOf(body)) {
-            NSString *t = Trimmed(line);
-            if ([t.lowercaseString hasPrefix:@"[[[entry:"] && [t hasSuffix:@"]]]"]) {
-                flush();
-                NSString *path = Trimmed([t substringWithRange:NSMakeRange(9, t.length - 12)]);
-                NSMutableArray *parts = [NSMutableArray array];
-                for (NSString *p in [[path stringByReplacingOccurrencesOfString:@"\\" withString:@"/"] componentsSeparatedByString:@"/"]) {
-                    if (p.length == 0 || [p isEqualToString:@"."] || [p isEqualToString:@".."]) continue;   // no absolute paths, no ..
-                    [parts addObject:p];
-                }
-                entryName = parts.count ? [parts componentsJoinedByString:@"/"] : [NSString stringWithFormat:@"file%lu.txt", (unsigned long)entries.count + 1];
-                [entryBody setString:@""];
-            } else if (entryName) {
-                [entryBody appendFormat:@"%@\n", line];
-            }
-        }
-        flush();
-        if (entries.count == 0) return nil;
-        return [FileBlocks zipDataWithEntries:entries];
+        NSArray *entries = EntriesFromBody(body);
+        return entries.count ? [FileBlocks zipDataWithEntries:entries] : nil;
+    }
+    {
+        NSData *extra = [FileWriter dataForName:name body:StripFences(body)];
+        if (extra.length > 0) return extra;
+        NSString *e2 = ext;
+        if ([@[@"pdf", @"rtf", @"doc", @"odt", @"ods", @"epub", @"tar", @"tgz", @"gz", @"sqlite", @"sqlite3", @"db", @"db3"] containsObject:e2]) return nil;   // a writer exists but the content was unusable
     }
     NSString *content = StripFences(body);
     while ([content hasPrefix:@"\n"]) content = [content substringFromIndex:1];
@@ -690,13 +703,22 @@ static NSRange RangeWithFences(NSString *text, NSRange block) {
 
         if ([kind isEqualToString:@"image"]) {
             NSString *prompt = Trimmed(StripFences(body));
-            if (prompt.length > 0 && jobs.count < 4) [jobs addObject:@{ @"prompt": prompt, @"size": arg.length ? arg : @"1024x1024" }];
+            NSString *size = @"1024x1024", *format = @"";
+            NSSet *formats = [NSSet setWithObjects:@"png", @"jpg", @"jpeg", @"gif", @"bmp", @"tif", @"tiff", @"ico", nil];
+            for (NSString *tok in [arg componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]) {
+                NSString *low = tok.lowercaseString;
+                if ([low rangeOfString:@"x"].location != NSNotFound && low.length >= 3 && isdigit([low characterAtIndex:0])) size = low;
+                else if ([formats containsObject:low]) format = low;
+            }
+            if (prompt.length > 0 && jobs.count < 4) [jobs addObject:@{ @"prompt": prompt, @"size": size, @"format": format }];
             continue;
         }
         if (made >= kMaxFilesPerReply) continue;
-        NSString *name = SafeFileName(arg, [NSString stringWithFormat:@"file-%lu.txt", (unsigned long)made + 1]);
+        NSArray *argParts = [arg componentsSeparatedByString:@"|"];
+        BOOL asBase64 = argParts.count > 1 && [[Trimmed(argParts[1]).lowercaseString] hasPrefix:@"base64"];
+        NSString *name = SafeFileName(Trimmed(argParts.firstObject), [NSString stringWithFormat:@"file-%lu.txt", (unsigned long)made + 1]);
         if (name.pathExtension.length == 0) name = [name stringByAppendingString:@".txt"];
-        NSData *data = BuildFile(name, body);
+        NSData *data = BuildFile(name, body, asBase64);
         if (data.length == 0 || data.length > kMaxFileBytes) {
             [DiagnosticLog log:@"file block skipped: %@ (empty or too large)", name];
             continue;
@@ -725,13 +747,21 @@ static NSRange RangeWithFences(NSString *text, NSRange block) {
         @"Content by type: .docx = Markdown (# headings, - bullets, 1. numbers, **bold**, *italic*, | tables |). "
         @".xlsx = CSV rows; start each sheet with a line \"## Sheet name\"; a value starting with = is a formula; the first row is the header. "
         @".pptx = one slide after another separated by a line with ---; \"# title\", \"- bullet\" (two spaces before - for a sub-bullet); a first slide with only a title and plain lines is the title slide. "
-        @".zip = several files: before each file write [[[entry: folder/name.ext]]] and then its text. "
-        @"Any other extension (txt, md, csv, json, html, css, js, py, swift, m ...) = the exact text of the file. "
+        @".pdf, .rtf, .odt, .epub = the same Markdown as .docx (for .epub each top-level # heading starts a new chapter). .doc = Markdown too; the app writes it as RTF, which Word opens. "
+        @".ods = CSV rows like .xlsx (\"## Sheet name\" lines start a sheet; formulas are stored as text, so use .xlsx when the user needs working formulas). "
+        @".zip, .tar, .tgz or .tar.gz = several files: before each file write [[[entry: folder/name.ext]]] and then its text. .gz = one text file compressed. "
+        @".sqlite, .sqlite3 or .db = an SQL script (CREATE TABLE ... ; INSERT ...) that the app runs to build a real database. "
+        @"Any text format = the exact text of the file: txt, md, csv, json, xml, html, htm, css, svg, yaml, yml, toml, ini, cfg, conf, log, tex, sql, bat, sh, "
+        @"py, java, c, cpp, cs, js, ts, php, rb, go, swift, kt, m, obj, stl (ASCII), dxf, eml ... "
+        @"For any other format whose bytes you can really produce yourself (a tiny BMP, ICO, GIF ...), write [[[file: name.ext | base64]]] with the Base64 of the bytes; never invent Base64 you cannot compute. "
         @"Write the real, complete content; never put placeholders in it. Write the file in the user's language unless asked otherwise. "
-        @"Only say you made a file if you wrote the block; if the request needs something you cannot do (a binary format such as PDF, an image in a document), say so."];
+        @"Only say you made a file if you wrote the block. Formats the app cannot create (EXE, MSI, APK, DMG, ISO, DLL, PSD, AI, EPS, INDD, CDR, DWG, FBX, BLEND and other 3D or design projects, "
+        @"old binary .xls and .ppt, RAR, 7Z, MOBI, AZW, DJVU, Pages, Numbers, Keynote, fonts, videos, audio): say so plainly and offer the closest format you can make (for example .xlsx instead of .xls, .pptx instead of .ppt, .zip instead of .rar). "
+        @"Files the user sends are read for you: text and code as they are; DOCX, PPTX, XLSX, ODT, ODS, EPUB, RTF, PDF, ZIP, TAR, GZ and SQLite databases as their content; "
+        @"images (JPG, PNG, GIF, BMP, TIFF, WEBP, ICO ...) and short videos as pictures; every other binary file (EXE, DLL, DOC, XLS, PSD, fonts, ...) as a summary of its size, checksum and readable strings, so say honestly that you could not open its real content."];
     if (!nativeImages) {
         [s appendString:@" For a picture, when the user asks you to draw or generate an image, write [[[image: 1024x1024]]] a detailed English description of the picture [[[/image]]] "
-                        @"(sizes 1024x1024, 1024x1536 or 1536x1024); the app generates it with an image model and shows it in the chat. Do not describe a picture in words when the user asked for one."];
+                        @"(sizes 1024x1024, 1024x1536 or 1536x1024; add png, jpg, gif, bmp, tiff or ico after the size, for example [[[image: 1024x1024 gif]]], when the user wants that file type); the app generates it with an image model and shows it in the chat. Do not describe a picture in words when the user asked for one."];
     } else {
         [s appendString:@" You can generate pictures yourself: when the user asks for an image, produce it directly."];
     }

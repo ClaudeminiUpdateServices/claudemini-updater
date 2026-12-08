@@ -1,3 +1,17 @@
+ClaudeMini 0.8.0-43 (beta): many more file formats, both ways
+- The AI now reads what you send: XLSX (all sheets as CSV, formulas shown), ODT / ODS / ODP, EPUB, RTF, TAR, GZ / TGZ, SQLite databases
+  (tables, schema, first rows), plus DOCX, PPTX, PDF, ZIP, text and code as before. AI (Illustrator) files that are PDF inside are read as PDF;
+  Pages / Numbers / Keynote are shown by their preview picture. ICO, PSD, BMP, TIFF, WEBP are read as images when the system can decode them.
+- Every other binary format (EXE, MSI, APK, DMG, ISO, DLL, SYS, DOC, XLS, PPT, MSG, PST, MDB, ACCDB, fonts, 3D / design / CAD files, RAR, 7Z, MOBI,
+  AVI, MKV ... ) is sent as a summary: size, SHA-256, file signature, ZIP listing, font name and the readable strings inside. The AI is told
+  it could not open the real content. Only sound files are still refused. Source: src/FileReader.m.
+- The AI can now also make: PDF, RTF, DOC (RTF content, opens in Word), ODT, ODS, EPUB, TAR, GZ, TGZ / TAR.GZ, SQLite (.sqlite / .db, from an
+  SQL script), every text format, and any format through Base64 for tiny files. Images: add png / jpg / gif / bmp / tiff / ico after the size.
+  Not made (the AI says so): EXE, MSI, APK, DMG, ISO, PSD, AI, EPS, INDD, CDR, DWG, 3D formats, old .xls / .ppt, RAR, 7Z, MOBI, Pages, Numbers,
+  Keynote, fonts, video, audio. Source: src/FileWriter.m.
+- build.sh links libsqlite3.
+Not compiled and not tested on a device.
+
 ClaudeMini 0.8.0-42 (beta): token usage page, new file cards
 - New button with a coin icon beside "new chat" opens a full page (not a popup) with the token usage: Day / Week / Month / Year
   switch (the knob stretches, the number counts up, the chart bends to its new shape), change against the previous period,
