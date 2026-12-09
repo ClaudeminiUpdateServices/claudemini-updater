@@ -7,6 +7,7 @@
 #import "KeyStore.h"
 #import "GoogleAuth.h"
 #import "FileBlocks.h"
+#import "AgentTools.h"
 #import "FileWriter.h"
 #import "TokenInfo.h"
 #import "TokenUsageViewController.h"
@@ -1842,6 +1843,7 @@ static const CGFloat kDrawerWidthRatio = 0.62;
         NSString *role = message[@"role"];
         NSString *text = message[@"text"];
         if (![role isKindOfClass:[NSString class]] || ![text isKindOfClass:[NSString class]]) continue;
+        if ([message[@"hidden"] boolValue]) continue;
         NSMutableDictionary *item = [@{ @"role": role, @"text": text, @"index": @(messageIndex) } mutableCopy];
         NSArray *attachments = message[@"attachments"];
         if ([attachments isKindOfClass:[NSArray class]] && attachments.count > 0) {
@@ -2997,7 +2999,8 @@ didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> 
 
 - (void)sendTapped {
     if (self.streaming) {
-        [self.stream cancel];
+        if (self.stream) [self.stream cancel];
+        else { self.streaming = NO; [self updateSendButton]; }   // tools were running: stop before the next round
         return;
     }
     if (self.voiceRecording) {
@@ -3202,6 +3205,7 @@ didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> 
         NSString *role = message[@"role"];
         if (![role isKindOfClass:[NSString class]]) continue;
         NSString *text = [message[@"text"] isKindOfClass:[NSString class]] ? message[@"text"] : @"";
+        if ([message[@"toolRaw"] isKindOfClass:[NSString class]]) text = message[@"toolRaw"];   // the model sees its own tool blocks
         NSString *turnRole = [role isEqualToString:@"user"] ? @"user" : @"assistant";
 
         NSMutableArray *parts = [NSMutableArray array];
@@ -3402,6 +3406,7 @@ static NSString *const kDeniedModelsKey = @"deniedGeminiModels";
         selectedPrompt = [selectedPrompt stringByAppendingString:@"\n\n[WEB SEARCH ENABLED] A real provider-managed web search tool is attached to this request and the internet is your live source of truth: whenever a fact could have changed since your training, even a small one (news, prices, versions, releases, people in office, scores, schedules, weather, anything about today / now / latest / this year), search first and answer from the results, without waiting to be asked. When the user explicitly asks to search, or the answer depends on current, recent, external, or verifiable information, you MUST invoke the search tool before answering and base factual claims on the returned results. Do not claim to have searched unless the API actually returned results. If the selected model/provider rejects or does not support the tool, state that limitation plainly instead of pretending the search happened." ];
     }
     selectedPrompt = [selectedPrompt stringByAppendingString:[FileBlocks instructionForModel:self.model]];
+    selectedPrompt = [selectedPrompt stringByAppendingString:[AgentTools instruction]];
     // Last, so everything before it stays identical between requests (the clock is the only part that changes, once a minute).
     selectedPrompt = [selectedPrompt stringByAppendingString:CMLiveClockDirective()];
     return selectedPrompt;
@@ -3739,13 +3744,23 @@ static NSString *const kDeniedModelsKey = @"deniedGeminiModels";
         : partial;
     NSArray *generatedAttachments = [self.streamGeneratedAttachments copy] ?: @[];
     // Marked blocks in the reply become real files (and picture requests); the text keeps what is around them.
-    NSArray *madeFiles = nil, *imageJobs = nil;
+    NSArray *madeFiles = nil, *imageJobs = nil, *toolCalls = nil;
+    NSString *toolRaw = nil;
     if (completeReply.length > 0) {
+        if (error == GeminiStreamErrorNone && [AgentTools mode] > 0) {
+            completeReply = [AgentTools stripCallsFromReply:completeReply calls:&toolCalls];
+            if (toolCalls.count > 0) toolRaw = [AgentTools historyTextForCalls:toolCalls cleanedReply:[completeReply stringByReplacingOccurrencesOfString:@"\n`tool: [^`\n]*`\n" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, completeReply.length)]];
+        }
         completeReply = [FileBlocks processReply:completeReply conversation:self.conversation[@"id"] attachments:&madeFiles imageJobs:&imageJobs];
         if (madeFiles.count > 0) generatedAttachments = [generatedAttachments arrayByAddingObjectsFromArray:madeFiles];
     }
     if (completeReply.length > 0 || generatedAttachments.count > 0) {
         [self appendAssistantMessage:completeReply attachments:generatedAttachments];
+        if (toolRaw.length > 0) {
+            NSMutableDictionary *lastMessage = [self.conversation[@"messages"] lastObject];
+            lastMessage[@"toolRaw"] = toolRaw;
+            [ConversationStore saveConversation:self.conversation];
+        }
     }
     self.longReplyAccumulator = nil;
     self.longReplyContinuationCount = 0;
@@ -3762,6 +3777,37 @@ static NSString *const kDeniedModelsKey = @"deniedGeminiModels";
     }
     [self updateSendButton];
     [self unlockWebViewScrolling];
+    if (toolCalls.count > 0) [self runAgentToolCalls:toolCalls];
+}
+
+// Runs the tool blocks of the answer that just ended, stores the results as a hidden message and lets the model go on.
+- (void)runAgentToolCalls:(NSArray *)calls {
+    NSUInteger rounds = 0;
+    NSArray *messages = self.conversation[@"messages"];
+    for (NSInteger i = (NSInteger)messages.count - 1; i >= 0; i--) {
+        NSDictionary *m = messages[(NSUInteger)i];
+        if ([m[@"role"] isEqualToString:@"user"] && [m[@"hidden"] boolValue]) rounds++;
+        else if ([m[@"role"] isEqualToString:@"user"]) break;
+    }
+    if (rounds >= 12) {
+        [self callJS:@"error" args:@[@"Đã đạt giới hạn 12 vòng công cụ liên tiếp. Gửi 'tiếp tục' nếu muốn AI làm tiếp.", @YES]];
+        return;
+    }
+    NSString *cid = self.conversation[@"id"];
+    __weak typeof(self) weakSelf = self;
+    self.streaming = YES;   // the send button stays a stop button while the tools run
+    [self updateSendButton];
+    [AgentTools runCalls:calls conversation:cid presenter:self completion:^(NSString *results) {
+        ChatViewController *me = weakSelf;
+        if (!me) return;
+        if (!me.streaming) return;   // stopped meanwhile
+        NSMutableDictionary *hidden = [@{ @"role": @"user", @"text": results ?: @"", @"hidden": @YES,
+                                          @"ts": @([[NSDate date] timeIntervalSince1970]) } mutableCopy];
+        [me.conversation[@"messages"] addObject:hidden];
+        [ConversationStore saveConversation:me.conversation];
+        me.streaming = NO;
+        [me startStreamingReply];
+    }];
 }
 
 - (void)appendAssistantMessage:(NSString *)text {

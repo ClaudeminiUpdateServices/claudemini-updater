@@ -1,6 +1,7 @@
 #import "SettingsViewController.h"
 #import "Strings.h"
 #import "ChoicePopupViewController.h"
+#import "AgentTools.h"
 #import "Theme.h"
 #import "KeyStore.h"
 #import "GoogleAuth.h"
@@ -995,8 +996,8 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     if ([Material active] && [self.collapsedSections containsObject:@(section)]) return 0;
     if (section == SettingsSectionLook) return 3;      // look, language, font size
     if (section == SettingsSectionKeys) return 3;      // Gemini key, Claude key, kind of Gemini key
-    if (section == SettingsSectionAssistant) return 4;
-    if (section == SettingsSectionCredits) return 3;   // TaoJB, PucSaur, ND Phonqq
+    if (section == SettingsSectionAssistant) return 5;
+    if (section == SettingsSectionCredits) return 7;   // TaoJB, PucSaur, ND Phonqq, then the Luros port: Jb, iPhone, Gay1, Luros itself
     return 5;   // data: clear history, version, software update, beta update (password), diagnostics
 }
 
@@ -1024,8 +1025,13 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
 
     switch (indexPath.section) {
         case SettingsSectionCredits:
-            cell.textLabel.text = indexPath.row == 0 ? @"TaoJB" : (indexPath.row == 1 ? @"PucSaur" : @"ND Phonqq");
-            cell.detailTextLabel.text = indexPath.row < 2 ? L(@"main_developer") : L(@"manual_tester");
+            {
+                static NSString *const names[7] = { @"TaoJB", @"PucSaur", @"ND Phonqq", @"Jb", @"iPhone", @"Gay1", @"Luros (MIT)" };
+                static NSString *const roles[7] = { @"main_developer", @"main_developer", @"manual_tester", @"credit_jb", @"credit_iphone", @"credit_gay1", @"credit_luros" };
+                NSInteger row = MIN(MAX(indexPath.row, 0), 6);
+                cell.textLabel.text = names[row];
+                cell.detailTextLabel.text = L(roles[row]);
+            }
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
             break;
         case SettingsSectionKeys: {
@@ -1051,9 +1057,12 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
             } else if (indexPath.row == 2) {
                 cell.textLabel.text = L(@"output_tokens_title");
                 cell.detailTextLabel.text = [self outputTokensName];
-            } else {
+            } else if (indexPath.row == 3) {
                 cell.textLabel.text = L(@"context_memory_title");
                 cell.detailTextLabel.text = [self contextMemoryName];
+            } else {
+                cell.textLabel.text = L(@"agent_tools_title");
+                cell.detailTextLabel.text = [AgentTools modeName];
             }
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
             break;
@@ -1115,8 +1124,8 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
         case SettingsSectionLook:      iconKind = indexPath.row == 0 ? SIAppearance : (indexPath.row == 1 ? SILanguage : SIFontSize); break;
         case SettingsSectionKeys:      iconKind = indexPath.row == 0 ? SIKeyGemini : (indexPath.row == 1 ? SIKeyClaude : SIKeyTier); break;
         case SettingsSectionAssistant: {
-            static const SettingsIconKind assistantIcons[4] = { SIPrompt, SIPhoto, SITokens, SIContext };
-            iconKind = indexPath.row >= 0 && indexPath.row < 4 ? assistantIcons[indexPath.row] : -1;
+            static const SettingsIconKind assistantIcons[5] = { SIPrompt, SIPhoto, SITokens, SIContext, SIDeveloper };
+            iconKind = indexPath.row >= 0 && indexPath.row < 5 ? assistantIcons[indexPath.row] : -1;
             break;
         }
         case SettingsSectionData: {
@@ -1201,8 +1210,10 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
                 [self chooseAttachmentMemory];
             } else if (indexPath.row == 2) {
                 [self chooseOutputTokens];
-            } else {
+            } else if (indexPath.row == 3) {
                 [self chooseContextMemory];
+            } else {
+                [self chooseAgentTools];
             }
             break;
         case SettingsSectionLook:
@@ -1279,6 +1290,21 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
         NSInteger value = [option[0] integerValue];
         [sheet addAction:[ChoiceAction actionWithTitle:option[1] style:UIAlertActionStyleDefault handler:^(id a) {
             [AppSettings setMaxOutputTokens:value];
+            [weakSelf.tableView reloadData];
+        }]];
+    }
+    [sheet addAction:[ChoiceAction actionWithTitle:L(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [sheet presentFromViewController:self];
+}
+
+- (void)chooseAgentTools {
+    ChoicePopupViewController *sheet = [ChoicePopupViewController popupWithTitle:L(@"agent_tools_title") message:L(@"agent_tools_note")];
+    NSArray *options = @[ @[@0, L(@"agent_tools_off")], @[@1, L(@"agent_tools_ask")], @[@2, L(@"agent_tools_auto")] ];
+    __weak typeof(self) weakSelf = self;
+    for (NSArray *option in options) {
+        NSInteger value = [option[0] integerValue];
+        [sheet addAction:[ChoiceAction actionWithTitle:option[1] style:UIAlertActionStyleDefault handler:^(id a) {
+            [AgentTools setMode:value];
             [weakSelf.tableView reloadData];
         }]];
     }

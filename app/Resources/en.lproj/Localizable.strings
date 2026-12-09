@@ -446,3 +446,16 @@
 "instr_delete_title" = "Delete all instructions?";
 "instr_delete_msg" = "All of the instruction text will be removed from this device. This cannot be undone.";
 "instr_delete_confirm" = "Delete";
+
+"agent_tools_title" = "Tools for the AI";
+"agent_tools_off" = "Off";
+"agent_tools_ask" = "Ask before writing";
+"agent_tools_auto" = "Automatic";
+"agent_tools_note" = "Lets the AI work with files in the app's private folder (ClaudeMiniWork), fetch web pages, keep a to-do list, long-term memory and skills. Ask mode confirms before the AI writes, edits or deletes a file.";
+"agent_ask_title" = "The AI wants to run";
+"agent_ask_allow" = "Allow";
+"agent_ask_deny" = "Decline";
+"credit_jb" = "Interface and core";
+"credit_iphone" = "Cracked AI";
+"credit_gay1" = "Bug fixes and Cracked AI";
+"credit_luros" = "OwnGoal Studio, Luros contributors";

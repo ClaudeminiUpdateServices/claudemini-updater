@@ -447,3 +447,16 @@
 "instr_delete_title" = "Xóa toàn bộ chỉ dẫn?";
 "instr_delete_msg" = "Toàn bộ nội dung chỉ dẫn sẽ bị xóa khỏi máy. Việc này không hoàn tác được.";
 "instr_delete_confirm" = "Xóa";
+
+"agent_tools_title" = "Công cụ cho AI";
+"agent_tools_off" = "Tắt";
+"agent_tools_ask" = "Hỏi trước khi ghi";
+"agent_tools_auto" = "Tự động";
+"agent_tools_note" = "Cho AI làm việc với tệp trong thư mục riêng của app (ClaudeMiniWork), tải trang web, ghi danh sách việc, bộ nhớ dài hạn và kỹ năng. Chế độ hỏi sẽ xác nhận trước khi AI ghi, sửa hoặc xóa tệp.";
+"agent_ask_title" = "AI muốn thực hiện";
+"agent_ask_allow" = "Cho phép";
+"agent_ask_deny" = "Từ chối";
+"credit_jb" = "Giao diện và lõi";
+"credit_iphone" = "Cracked AI";
+"credit_gay1" = "Sửa lỗi và Cracked AI";
+"credit_luros" = "OwnGoal Studio, Luros contributors";
