@@ -1,3 +1,16 @@
+ClaudeMini 0.8.0-46 (beta): stage 2 of the Luros port - plugins, MCP, device tools
+- JavaScript plugins: the AI can write a plugin (plugin_save) and run its tools (plugin_call / plugin_list / plugin_remove). Plugins run in
+  JavaScriptCore with no file or device access; the API is ctx.tools.register(name, description, fn), ctx.log, ctx.fetch(url) (page text),
+  ctx.storage.get / set. A plugin that does not finish in 20 s is abandoned. Kept in Documents/ClaudeMiniWork/.plugins.
+- MCP: save a server (mcp_add, streamable HTTP, optional headers), then mcp_tools lists its tools and mcp_call runs one. Handles JSON and
+  event-stream answers and the session id. stdio servers cannot run on iOS, so only http / https ones work.
+- Device tools, only described to the AI when the phone looks jailbroken: shell_run (posix_spawn of the system shell, 30 s default, 120 s max,
+  output and exit code returned), device_respring, package_list (dpkg), crash_list / crash_read (CrashReporter folder only).
+- In "Ask" mode shell, respring, plugin save / call / remove and MCP add / call / remove need your OK; "Automatic" runs them at once, so use
+  it with care on a jailbroken phone.
+- build.sh links JavaScriptCore. Git inside the app is still not done (no git library available to the build without network).
+Not compiled and not tested on a device.
+
 ClaudeMini 0.8.0-45 (beta): agent tools (stage 1 of the Luros port) and credits
 - New in Settings > AI: "Tools for the AI" (Off / Ask before writing / Automatic). When on, the AI can end its answer with a tool block;
   the app runs it, hands the result back (hidden in the chat) and the AI goes on, up to 12 rounds in a row. Works with Claude, Gemini and

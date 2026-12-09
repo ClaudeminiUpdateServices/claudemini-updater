@@ -1,5 +1,6 @@
 #import "AgentTools.h"
 #import "ChoicePopupViewController.h"
+#import "AgentExtras.h"
 #import "Strings.h"
 
 static NSString *const kModeKey = @"agentToolsMode";
@@ -142,6 +143,7 @@ static NSString *Trim(NSString *s) { return [s ?: @"" stringByTrimmingCharacters
         @"- todo_write {\"todos\": [{\"content\", \"status\": \"pending|in_progress|completed\"}]}: replace the to-do list of this chat; todo_list shows it.\n"
         @"- memory_save {\"name\", \"text\"}, memory_list {}, memory_delete {\"name\"}: long-term memory that is kept between chats.\n"
         @"- skill_save {\"name\", \"description\", \"body\"}, skill_list {}, skill_read {\"name\"}, skill_remove {\"name\"}: reusable instructions you write for yourself.\n"];
+    [s appendString:[AgentExtras instruction]];
     NSDictionary *memory = [self loadMemory];
     if (memory.count > 0) {
         [s appendString:@"\n[MEMORY] Saved by earlier chats (use it, update it with memory_save):\n"];
@@ -212,7 +214,7 @@ static NSString *Trim(NSString *s) { return [s ?: @"" stringByTrimmingCharacters
 #pragma mark - Running
 
 + (BOOL)needsApproval:(NSString *)name {
-    return [@[@"file_write", @"file_edit", @"file_delete"] containsObject:name];
+    return [@[@"file_write", @"file_edit", @"file_delete"] containsObject:name] || [AgentExtras needsApproval:name];
 }
 
 + (NSString *)describeCall:(NSDictionary *)call {
@@ -221,6 +223,11 @@ static NSString *Trim(NSString *s) { return [s ?: @"" stringByTrimmingCharacters
     NSMutableString *d = [NSMutableString stringWithFormat:@"%@ %@", call[@"name"], path];
     NSString *content = [a[@"content"] isKindOfClass:[NSString class]] ? a[@"content"] : ([a[@"new"] isKindOfClass:[NSString class]] ? a[@"new"] : nil);
     if (content.length) [d appendFormat:@"\n(%lu characters)", (unsigned long)content.length];
+    for (NSString *key in @[@"command", @"url", @"plugin", @"server", @"id", @"name"]) {
+        NSString *v = [a[key] isKindOfClass:[NSString class]] ? a[key] : nil;
+        if (v.length) [d appendFormat:@"\n%@: %@", key, v.length > 300 ? [[v substringToIndex:300] stringByAppendingString:@"..."] : v];
+    }
+    if ([a[@"code"] isKindOfClass:[NSString class]]) [d appendFormat:@"\n(code, %lu characters)", (unsigned long)[a[@"code"] length]];
     return d;
 }
 
@@ -288,6 +295,8 @@ static NSString *Trim(NSString *s) { return [s ?: @"" stringByTrimmingCharacters
         if ([name isEqualToString:@"skill_list"]) return [self skillList];
         if ([name isEqualToString:@"skill_read"]) return [self skillRead:args];
         if ([name isEqualToString:@"skill_remove"]) return [self skillRemove:args];
+        NSString *extra = [AgentExtras execute:name args:args conversation:cid];
+        if (extra) return extra;
         return [NSString stringWithFormat:@"error: unknown tool '%@'", name];
     } @catch (NSException *e) {
         return [NSString stringWithFormat:@"error: %@", e.reason ?: @"the tool failed"];

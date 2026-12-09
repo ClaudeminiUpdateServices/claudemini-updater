@@ -50,7 +50,7 @@ xcrun --sdk iphoneos clang \
   -fobjc-arc -fmodules -O2 -Wall -Wno-deprecated-declarations \
   src/*.m \
   "$RUST_LIB" \
-  -framework UIKit -framework Foundation -framework Security -framework AuthenticationServices -framework WebKit -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreText -lz -lsqlite3 \
+  -framework UIKit -framework Foundation -framework Security -framework AuthenticationServices -framework WebKit -framework JavaScriptCore -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreText -lz -lsqlite3 \
   -o "$APPDIR/$APP"
 
 echo "==> Compiling the icon helper (setuid root in the .deb only)"
