@@ -460,3 +460,15 @@
 "credit_iphone" = "Cracked AI";
 "credit_gay1" = "Sửa lỗi và Cracked AI";
 "credit_luros" = "OwnGoal Studio, Luros contributors";
+
+"acct_title" = "Token của key (nhubcode)";
+"acct_used" = "Đã dùng";
+"acct_total" = "Tổng";
+"acct_left" = "Còn lại";
+"acct_unlimited" = "Không giới hạn";
+"acct_loading" = "Đang hỏi máy chủ...";
+"acct_invalid" = "Máy chủ không nhận key này.";
+"acct_none" = "Máy chủ không cung cấp số dùng của key.";
+"acct_net" = "Không kết nối được máy chủ.";
+"acct_nokey" = "Chưa có key Claude / nhubcode.";
+"acct_usd" = "USD";

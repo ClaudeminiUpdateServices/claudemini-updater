@@ -1,3 +1,13 @@
+ClaudeMini 0.8.0-47: key usage (used / total) on the usage page
+- The token usage page has a new card on top, "Key usage (nhubcode)": tokens used, total, remaining and a bar, asked from api.nhubcode.io.vn
+  with your Claude / nhubcode key (only sent to that server). It tries /api/usage/token, then the OpenAI-style /v1/dashboard/billing
+  endpoints (then the figures are USD). The last good answer is kept so the card is filled at once and refreshed when the page opens.
+  Messages for: no key, key refused, server without usage endpoint, no network. Unlimited keys show "Unlimited".
+- The same logic is available as a stand-alone web API (Cloudflare Worker / Node), see usage-api.zip sent separately.
+- Includes 0.8.0-45 and 0.8.0-46 (agent tools, plugins, MCP, device tools, credits), see below.
+- Unverified: nhubcode's real endpoint names are a guess (New API / One API style); if it has none, the card says so.
+Not compiled and not tested on a device.
+
 ClaudeMini 0.8.0-46 (beta): stage 2 of the Luros port - plugins, MCP, device tools
 - JavaScript plugins: the AI can write a plugin (plugin_save) and run its tools (plugin_call / plugin_list / plugin_remove). Plugins run in
   JavaScriptCore with no file or device access; the API is ctx.tools.register(name, description, fn), ctx.log, ctx.fetch(url) (page text),

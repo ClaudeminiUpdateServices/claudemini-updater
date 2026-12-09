@@ -4,11 +4,15 @@
 #import "Strings.h"
 #import "FontStyle.h"
 #import "TokenInfo.h"
+#import "NhubUsage.h"
+#import "KeyStore.h"
+#import "Provider.h"
 #import "ModelStore.h"
 #import <WebKit/WebKit.h>
 
 @interface TokenUsageViewController () <WKNavigationDelegate>
 @property (strong, nonatomic) WKWebView *webView;
+@property (strong, nonatomic) NSDictionary *accountResult;   // the gateway's answer, replayed when the page has finished loading
 @end
 
 @implementation TokenUsageViewController
@@ -91,6 +95,7 @@
 }
 
 - (void)reload {
+    self.accountResult = nil;
     NSString *html = [self resourceText:@"usage" ext:@"html"];
     NSDictionary *strings = @{
         @"day": L(@"usage_day"), @"week": L(@"usage_week"), @"month": L(@"usage_month"), @"year": L(@"usage_year"),
@@ -103,10 +108,15 @@
         @"limApi": L(@"usage_lim_api"), @"limBuiltin": L(@"usage_lim_builtin"), @"limUnknown": L(@"usage_lim_unknown"),
         @"rateTitle": L(@"usage_rate_title"), @"rateNone": L(@"usage_rate_none"), @"rateLeft": L(@"usage_rate_left"),
         @"rateReset": L(@"usage_rate_reset"), @"rateAt": L(@"usage_rate_at"), @"rateReq": L(@"usage_rate_req"),
-        @"rateTok": L(@"usage_rate_tok"), @"rateIn": L(@"usage_rate_in"), @"rateOut": L(@"usage_rate_out"), @"tokenWord": L(@"usage_token_word")
+        @"rateTok": L(@"usage_rate_tok"), @"rateIn": L(@"usage_rate_in"), @"rateOut": L(@"usage_rate_out"), @"tokenWord": L(@"usage_token_word"),
+        @"acctTitle": L(@"acct_title"), @"acctUsed": L(@"acct_used"), @"acctTotal": L(@"acct_total"), @"acctLeft": L(@"acct_left"),
+        @"acctUnlimited": L(@"acct_unlimited"), @"acctLoading": L(@"acct_loading"), @"acctInvalid": L(@"acct_invalid"),
+        @"acctNone": L(@"acct_none"), @"acctNet": L(@"acct_net"), @"acctNoKey": L(@"acct_nokey"), @"acctUsd": L(@"acct_usd")
     };
     NSDictionary *data = @{
         @"limits": [self limitsInfo],
+        @"account": [NhubUsage cached] ?: [NSNull null],
+        @"hasKey": @([KeyStore hasKeyForProvider:AIProviderClaude]),
         @"history": [AppSettings tokenUsageHistory],
         @"strings": strings,
         @"today": @([AppSettings dailyTokenUsage]),
@@ -116,6 +126,30 @@
     html = [html stringByReplacingOccurrencesOfString:@"{{THEME}}" withString:css];
     html = [html stringByReplacingOccurrencesOfString:@"{{DATA}}" withString:[self json:data]];
     [self.webView loadHTMLString:html baseURL:nil];
+    [self refreshAccountUsage];
+}
+
+// Asks the gateway how much of the key is used, then hands the answer to the page (no reload).
+- (void)refreshAccountUsage {
+    NSString *key = [KeyStore hasKeyForProvider:AIProviderClaude] ? [KeyStore loadKeyForProvider:AIProviderClaude] : nil;
+    if (key.length == 0) return;
+    __weak typeof(self) weakSelf = self;
+    [NhubUsage fetchWithKey:key completion:^(NSDictionary *result) {
+        TokenUsageViewController *me = weakSelf;
+        if (!me) return;
+        me.accountResult = result;
+        [me pushAccountResult];
+    }];
+}
+
+- (void)pushAccountResult {
+    if (!self.accountResult) return;
+    NSString *js = [NSString stringWithFormat:@"window.renderAccount&&window.renderAccount(%@);", [self json:self.accountResult]];
+    [self.webView evaluateJavaScript:js completionHandler:nil];
+}
+
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    [self pushAccountResult];
 }
 
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))handler {

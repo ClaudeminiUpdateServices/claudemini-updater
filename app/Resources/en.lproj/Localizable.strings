@@ -459,3 +459,15 @@
 "credit_iphone" = "Cracked AI";
 "credit_gay1" = "Bug fixes and Cracked AI";
 "credit_luros" = "OwnGoal Studio, Luros contributors";
+
+"acct_title" = "Key usage (nhubcode)";
+"acct_used" = "Used";
+"acct_total" = "Total";
+"acct_left" = "Remaining";
+"acct_unlimited" = "Unlimited";
+"acct_loading" = "Asking the server...";
+"acct_invalid" = "The server does not accept this key.";
+"acct_none" = "The server does not report this key's usage.";
+"acct_net" = "Could not reach the server.";
+"acct_nokey" = "No Claude / nhubcode key yet.";
+"acct_usd" = "USD";

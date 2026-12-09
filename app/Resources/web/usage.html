@@ -93,6 +93,7 @@ body{padding:16px calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-a
     <div class="srow"><span class="pip" style="background:var(--text)"></span><span class="k" id="kTot"></span><span class="v" id="vTot">0</span></div>
   </div>
   <p class="note" id="note"></p>
+  <div class="limits" id="account"></div>
   <div class="limits" id="limits"></div>
 </div>
 <script>
@@ -258,6 +259,39 @@ body{padding:16px calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-a
   });
   window.addEventListener('resize', function () { size(); place(0); paint(); });
   if (!any) document.getElementById('note').textContent = S.empty + ' ' + S.note;
+
+  // ---- how much of the key is used (asked from the gateway by the app) ----
+  (function account() {
+    var box = document.getElementById('account');
+    function n(v) { return Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+    function row(k, v) { var r = document.createElement('div'); r.className = 'lrow'; var a = document.createElement('span'); a.className = 'k'; a.textContent = k; var b = document.createElement('span'); b.className = 'v'; b.textContent = v; r.appendChild(a); r.appendChild(b); return r; }
+    function text(cls, t) { var p = document.createElement('p'); p.className = cls; p.textContent = t; return p; }
+    function draw(a, state) {
+      box.innerHTML = '';
+      var h = document.createElement('h2'); h.textContent = S.acctTitle; box.appendChild(h);
+      if (!D.hasKey) { box.appendChild(text('lsub', S.acctNoKey)); return; }
+      if (!a) { box.appendChild(text('lsub', S.acctLoading)); return; }
+      if (a.error) {
+        box.appendChild(text('lsub', a.error === 'invalid_key' ? S.acctInvalid : (a.error === 'network' ? S.acctNet : S.acctNone)));
+        return;
+      }
+      var unit = a.unit === 'usd' ? ' ' + S.acctUsd : ' ' + S.tokenWord;
+      var has = function (v) { return v !== null && v !== undefined; };
+      if (has(a.used)) box.appendChild(row(S.acctUsed, n(a.used) + unit));
+      if (a.unlimited) { box.appendChild(row(S.acctTotal, S.acctUnlimited)); }
+      else {
+        if (has(a.total)) {
+          var frac = has(a.used) && a.total > 0 ? a.used / a.total : null;
+          box.appendChild(row(S.acctTotal, n(a.total) + unit + (frac !== null ? ' (' + (frac * 100).toFixed(frac < 0.1 ? 1 : 0) + '%)' : '')));
+          if (frac !== null) { var m = document.createElement('div'); m.className = 'meter'; var i = document.createElement('i'); if (frac > 0.85) i.className = 'warn'; i.style.width = Math.max(0, Math.min(100, frac * 100)) + '%'; m.appendChild(i); box.appendChild(m); }
+        }
+        if (has(a.remaining)) box.appendChild(row(S.acctLeft, n(a.remaining) + unit));
+      }
+      if (a.at) box.appendChild(text('lsub', new Date(a.at * 1000).toLocaleString()));
+    }
+    window.renderAccount = function (a) { draw(a); };
+    draw(D.account && !D.account.error ? D.account : null);
+  })();
 
   // ---- limits of the model and what the API reports ----
   (function limits() {
