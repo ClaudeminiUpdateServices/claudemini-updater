@@ -1,5 +1,6 @@
 #import "AgentExtras.h"
 #import "AgentTools.h"
+#import "GitHubAuth.h"
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <spawn.h>
 #import <signal.h>
@@ -353,7 +354,7 @@ static NSString *Cut(NSString *s, NSUInteger n) { return s.length > n ? [[s subs
 #pragma mark - Dispatch
 
 + (BOOL)needsApproval:(NSString *)name {
-    return [@[@"shell_run", @"device_respring", @"plugin_save", @"plugin_remove", @"plugin_call", @"mcp_add", @"mcp_remove", @"mcp_call"] containsObject:name];
+    return [@[@"shell_run", @"device_respring", @"plugin_save", @"plugin_remove", @"plugin_call", @"mcp_add", @"mcp_remove", @"mcp_call", @"github_write"] containsObject:name];
 }
 
 + (NSString *)instruction {
@@ -370,6 +371,11 @@ static NSString *Cut(NSString *s, NSUInteger n) { return s.length > n ? [[s subs
     }
     NSDictionary *servers = [self mcpServers];
     if (servers.count) [s appendFormat:@"Saved MCP servers: %@\n", [[servers.allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]];
+    if ([GitHubAuth signedIn]) {
+        [s appendFormat:@"\n[GITHUB] Signed in to GitHub as %@. github_get {\"path\"} reads from the REST API (for example /user/repos, /repos/OWNER/REPO/contents/PATH, /repos/OWNER/REPO/issues). "
+         @"github_write {\"method\": \"POST|PUT|PATCH|DELETE\", \"path\", \"body\": \"JSON text\"} changes something (create an issue, put a file, open a pull request) and needs the user's OK. "
+         @"Contents are base64 in the API. Only api.github.com is reachable.\n", [GitHubAuth login] ?: @"?"];
+    }
     if ([self isJailbroken]) {
         [s appendString:@"\n[DEVICE TOOLS] This phone is jailbroken. shell_run {\"command\", \"timeout\"?} runs a shell command (working folder: the workspace; output and exit code come back). "
          @"device_respring {} restarts SpringBoard. package_list {} lists installed packages. crash_list {} and crash_read {\"path\"} show crash reports. "
@@ -394,6 +400,8 @@ static NSString *Cut(NSString *s, NSUInteger n) { return s.length > n ? [[s subs
     if ([name isEqualToString:@"mcp_list"]) return [self mcpList];
     if ([name isEqualToString:@"mcp_tools"]) return [self mcpTools:args];
     if ([name isEqualToString:@"mcp_call"]) return [self mcpCall:args];
+    if ([name isEqualToString:@"github_get"]) return [GitHubAuth apiRequestMethod:@"GET" path:[AgentTools str:args key:@"path"] body:nil];
+    if ([name isEqualToString:@"github_write"]) return [GitHubAuth apiRequestMethod:[AgentTools str:args key:@"method"] path:[AgentTools str:args key:@"path"] body:[AgentTools str:args key:@"body"]];
     if ([name isEqualToString:@"shell_run"]) {
         NSString *cmd = [AgentTools str:args key:@"command"];
         if (cmd.length == 0) return @"error: 'command' is empty";

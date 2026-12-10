@@ -471,3 +471,16 @@
 "acct_net" = "Could not reach the server.";
 "acct_nokey" = "No Claude / nhubcode key yet.";
 "acct_usd" = "USD";
+
+"github_title" = "GitHub account";
+"github_signed_in" = "Signed in";
+"github_signed_out" = "Not signed in";
+"github_account_fmt" = "Signed in as %@. The AI can read your repositories through GitHub; writes are always confirmed first in Ask mode.";
+"github_sign_out" = "Sign out";
+"github_code_title" = "Sign in to GitHub";
+"github_code_fmt" = "Enter the code %@ on GitHub's page and tap Authorize. The button below copies the code and opens the page. Keep the app open while you wait.";
+"github_open" = "Copy code and open GitHub";
+"github_ok_fmt" = "Signed in to GitHub as %@.";
+"github_failed_fmt" = "GitHub sign-in did not work (%@).";
+
+"acct_refresh" = "Refresh";

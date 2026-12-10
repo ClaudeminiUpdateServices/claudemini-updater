@@ -2,6 +2,7 @@
 #import "Strings.h"
 #import "ChoicePopupViewController.h"
 #import "AgentTools.h"
+#import "GitHubAuth.h"
 #import "Theme.h"
 #import "KeyStore.h"
 #import "GoogleAuth.h"
@@ -996,7 +997,7 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     if ([Material active] && [self.collapsedSections containsObject:@(section)]) return 0;
     if (section == SettingsSectionLook) return 3;      // look, language, font size
     if (section == SettingsSectionKeys) return 3;      // Gemini key, Claude key, kind of Gemini key
-    if (section == SettingsSectionAssistant) return 5;
+    if (section == SettingsSectionAssistant) return 6;
     if (section == SettingsSectionCredits) return 7;   // TaoJB, PucSaur, ND Phonqq, then the Luros port: Jb, iPhone, Gay1, Luros itself
     return 5;   // data: clear history, version, software update, beta update (password), diagnostics
 }
@@ -1060,9 +1061,12 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
             } else if (indexPath.row == 3) {
                 cell.textLabel.text = L(@"context_memory_title");
                 cell.detailTextLabel.text = [self contextMemoryName];
-            } else {
+            } else if (indexPath.row == 4) {
                 cell.textLabel.text = L(@"agent_tools_title");
                 cell.detailTextLabel.text = [AgentTools modeName];
+            } else {
+                cell.textLabel.text = L(@"github_title");
+                cell.detailTextLabel.text = [GitHubAuth signedIn] ? ([GitHubAuth login] ?: L(@"github_signed_in")) : L(@"github_signed_out");
             }
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
             break;
@@ -1124,8 +1128,8 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
         case SettingsSectionLook:      iconKind = indexPath.row == 0 ? SIAppearance : (indexPath.row == 1 ? SILanguage : SIFontSize); break;
         case SettingsSectionKeys:      iconKind = indexPath.row == 0 ? SIKeyGemini : (indexPath.row == 1 ? SIKeyClaude : SIKeyTier); break;
         case SettingsSectionAssistant: {
-            static const SettingsIconKind assistantIcons[5] = { SIPrompt, SIPhoto, SITokens, SIContext, SIDeveloper };
-            iconKind = indexPath.row >= 0 && indexPath.row < 5 ? assistantIcons[indexPath.row] : -1;
+            static const SettingsIconKind assistantIcons[6] = { SIPrompt, SIPhoto, SITokens, SIContext, SIDeveloper, SIDeveloper };
+            iconKind = indexPath.row >= 0 && indexPath.row < 6 ? assistantIcons[indexPath.row] : -1;
             break;
         }
         case SettingsSectionData: {
@@ -1212,8 +1216,10 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
                 [self chooseOutputTokens];
             } else if (indexPath.row == 3) {
                 [self chooseContextMemory];
-            } else {
+            } else if (indexPath.row == 4) {
                 [self chooseAgentTools];
+            } else {
+                [self githubTapped];
             }
             break;
         case SettingsSectionLook:
@@ -1295,6 +1301,52 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     }
     [sheet addAction:[ChoiceAction actionWithTitle:L(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
     [sheet presentFromViewController:self];
+}
+
+- (void)githubTapped {
+    if ([GitHubAuth signedIn]) {
+        ChoicePopupViewController *sheet = [ChoicePopupViewController popupWithTitle:L(@"github_title")
+                                                                             message:[NSString stringWithFormat:L(@"github_account_fmt"), [GitHubAuth login] ?: @"?"]];
+        __weak typeof(self) weakSelf = self;
+        [sheet addAction:[ChoiceAction actionWithTitle:L(@"github_sign_out") style:UIAlertActionStyleDestructive handler:^(id a) {
+            [GitHubAuth signOut];
+            [weakSelf.tableView reloadData];
+        }]];
+        [sheet addAction:[ChoiceAction actionWithTitle:L(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+        [sheet presentFromViewController:self];
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    [GitHubAuth requestCode:^(NSDictionary *code, NSString *error) {
+        SettingsViewController *me = weakSelf;
+        if (!me) return;
+        if (!code) { [me showGitHubMessage:[NSString stringWithFormat:L(@"github_failed_fmt"), error ?: @"?"]]; return; }
+        __block BOOL cancelled = NO;
+        ChoicePopupViewController *alert = [ChoicePopupViewController alertWithTitle:L(@"github_code_title")
+                                                                             message:[NSString stringWithFormat:L(@"github_code_fmt"), code[@"userCode"]]];
+        [alert addAction:[ChoiceAction actionWithTitle:L(@"cancel") style:UIAlertActionStyleCancel handler:^(id a) { cancelled = YES; }]];
+        [alert addAction:[ChoiceAction actionWithTitle:L(@"github_open") style:UIAlertActionStyleDefault handler:^(id a) {
+            [UIPasteboard generalPasteboard].string = code[@"userCode"];
+            NSURL *url = [NSURL URLWithString:code[@"verificationURL"]];
+            if (url) [[UIApplication sharedApplication] openURL:url];
+        }]];
+        [alert presentFromViewController:me];
+        [GitHubAuth pollForCode:code cancelled:^BOOL { return cancelled; } completion:^(NSString *login, NSString *err) {
+            SettingsViewController *again = weakSelf;
+            if (!again) return;
+            [again.tableView reloadData];
+            if (login) [again showGitHubMessage:[NSString stringWithFormat:L(@"github_ok_fmt"), login]];
+            else [again showGitHubMessage:[NSString stringWithFormat:L(@"github_failed_fmt"), err ?: @"?"]];
+        }];
+    }];
+}
+
+- (void)showGitHubMessage:(NSString *)text {
+    ChoicePopupViewController *alert = [ChoicePopupViewController alertWithTitle:L(@"github_title") message:text];
+    [alert addAction:[ChoiceAction actionWithTitle:L(@"close") style:UIAlertActionStyleDefault handler:nil]];
+    UIViewController *host = self;
+    while (host.presentedViewController) host = host.presentedViewController;
+    [alert presentFromViewController:host];
 }
 
 - (void)chooseAgentTools {

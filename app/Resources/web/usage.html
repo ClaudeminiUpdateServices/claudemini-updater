@@ -52,6 +52,11 @@ body{padding:16px calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-a
 .lrow+.lrow{border-top:1px solid var(--border)}
 .lrow .k{flex:1;font-size:14px;font-weight:600}
 .lrow .v{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;word-break:break-all}
+.lhead{display:flex;align-items:center;gap:10px;margin:0 0 4px}
+.lhead h2{flex:1;margin:0!important}
+.rbtn{appearance:none;-webkit-appearance:none;border:0;border-radius:99px;padding:7px 14px;font:inherit;font-size:13px;font-weight:700;color:var(--accent);background:var(--sel);cursor:pointer}
+.rbtn:active{opacity:.6}
+.rbtn[disabled]{opacity:.5}
 .lsub{margin:-4px 0 8px;font-size:12px;color:var(--sec);line-height:1.4}
 .meter{height:7px;border-radius:99px;background:var(--sel);overflow:hidden;margin:2px 0 8px}
 .meter i{display:block;height:100%;border-radius:99px;background:var(--accent);transition:width .7s var(--ux-ease)}
@@ -268,7 +273,14 @@ body{padding:16px calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-a
     function text(cls, t) { var p = document.createElement('p'); p.className = cls; p.textContent = t; return p; }
     function draw(a, state) {
       box.innerHTML = '';
-      var h = document.createElement('h2'); h.textContent = S.acctTitle; box.appendChild(h);
+      var head = document.createElement('div'); head.className = 'lhead';
+      var h = document.createElement('h2'); h.textContent = S.acctTitle; head.appendChild(h);
+      if (D.hasKey) {
+        var btn = document.createElement('button'); btn.className = 'rbtn'; btn.type = 'button'; btn.textContent = S.acctRefresh;
+        btn.onclick = function () { btn.disabled = true; btn.textContent = S.acctLoading; window.location.href = 'cmusage://refresh'; };
+        head.appendChild(btn);
+      }
+      box.appendChild(head);
       if (!D.hasKey) { box.appendChild(text('lsub', S.acctNoKey)); return; }
       if (!a) { box.appendChild(text('lsub', S.acctLoading)); return; }
       if (a.error) {
