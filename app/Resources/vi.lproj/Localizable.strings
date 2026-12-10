@@ -472,3 +472,14 @@
 "acct_net" = "Không kết nối được máy chủ.";
 "acct_nokey" = "Chưa có key Claude / nhubcode.";
 "acct_usd" = "USD";
+
+"github_title" = "Tài khoản GitHub";
+"github_signed_in" = "Đã đăng nhập";
+"github_signed_out" = "Chưa đăng nhập";
+"github_account_fmt" = "Đang đăng nhập là %@. AI có thể đọc kho của bạn qua GitHub; việc ghi luôn hỏi trước ở chế độ Hỏi.";
+"github_sign_out" = "Đăng xuất";
+"github_code_title" = "Đăng nhập GitHub";
+"github_code_fmt" = "Nhập mã %@ trên trang GitHub rồi bấm Authorize. Nút bên dưới sao chép mã và mở trang. Giữ app mở trong lúc chờ.";
+"github_open" = "Sao chép mã và mở GitHub";
+"github_ok_fmt" = "Đã đăng nhập GitHub: %@.";
+"github_failed_fmt" = "Đăng nhập GitHub không thành công (%@).";

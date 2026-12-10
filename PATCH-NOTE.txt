@@ -1,3 +1,13 @@
+ClaudeMini 0.8.0-48 (beta): GitHub sign-in
+- Settings > AI > "GitHub account": sign in with GitHub's device flow (as gh and Luros do). The app shows a code, copies it and opens
+  github.com/login/device; after you approve, the token is saved in the Keychain (this device only) and your login is shown. Sign out
+  removes it. Uses GitHub CLI's public OAuth app, so GitHub's page says "GitHub CLI". Scopes: repo, workflow, read:user.
+- When signed in, the AI gets two tools: github_get {path} (read from api.github.com: repos, files, issues, pull requests) and github_write
+  {method, path, body} (create issues, put files, open pull requests; asks first in "Ask" mode). Only api.github.com is reachable.
+- Claude account (Pro / Max) sign-in is not added: Luros takes it from a separate library, and Anthropic does not allow subscription
+  tokens in third-party apps. Use an API key (Anthropic or nhubcode), which ClaudeMini already supports.
+Not compiled and not tested on a device.
+
 ClaudeMini 0.8.0-47: key usage (used / total) on the usage page
 - The token usage page has a new card on top, "Key usage (nhubcode)": tokens used, total, remaining and a bar, asked from api.nhubcode.io.vn
   with your Claude / nhubcode key (only sent to that server). It tries /api/usage/token, then the OpenAI-style /v1/dashboard/billing

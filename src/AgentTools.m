@@ -223,7 +223,7 @@ static NSString *Trim(NSString *s) { return [s ?: @"" stringByTrimmingCharacters
     NSMutableString *d = [NSMutableString stringWithFormat:@"%@ %@", call[@"name"], path];
     NSString *content = [a[@"content"] isKindOfClass:[NSString class]] ? a[@"content"] : ([a[@"new"] isKindOfClass:[NSString class]] ? a[@"new"] : nil);
     if (content.length) [d appendFormat:@"\n(%lu characters)", (unsigned long)content.length];
-    for (NSString *key in @[@"command", @"url", @"plugin", @"server", @"id", @"name"]) {
+    for (NSString *key in @[@"command", @"url", @"plugin", @"server", @"id", @"name", @"method"]) {
         NSString *v = [a[key] isKindOfClass:[NSString class]] ? a[key] : nil;
         if (v.length) [d appendFormat:@"\n%@: %@", key, v.length > 300 ? [[v substringToIndex:300] stringByAppendingString:@"..."] : v];
     }
