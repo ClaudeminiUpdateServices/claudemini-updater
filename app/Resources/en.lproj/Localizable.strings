@@ -482,3 +482,5 @@
 "github_open" = "Copy code and open GitHub";
 "github_ok_fmt" = "Signed in to GitHub as %@.";
 "github_failed_fmt" = "GitHub sign-in did not work (%@).";
+
+"acct_refresh" = "Refresh";

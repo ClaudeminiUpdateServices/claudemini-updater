@@ -1,3 +1,14 @@
+ClaudeMini 0.8.0-49 (beta): image generation fix, refresh button for token info
+- Image generation on the nhubcode gateway no longer depends on one guessed model. The app now reads the gateway's own model list, tries the
+  image models it finds (then gpt-image-1, dall-e-3, gemini image models) through /v1/images/generations and, for image-capable chat models
+  (Gemini image / nano-banana style), through /v1/chat/completions; it understands base64, links, data URIs and markdown images in the answer.
+  The model that worked is remembered. A key the gateway refuses stops the attempts at once.
+- A failed picture no longer leaves "Preparing image..." hanging: the reason (per model) is written into the reply, with a hint to tap
+  "Tạo lại". Before, only a short-lived notice appeared.
+- Token page: refresh button in the navigation bar and on the key card ("Làm mới"): rereads the key usage from the server and redraws
+  all figures (history, limits).
+Not compiled and not tested on a device. If the gateway has no image model at all, the reply will say what each attempt answered.
+
 ClaudeMini 0.8.0-48 (beta): GitHub sign-in
 - Settings > AI > "GitHub account": sign in with GitHub's device flow (as gh and Luros do). The app shows a code, copies it and opens
   github.com/login/device; after you approve, the token is saved in the Keychain (this device only) and your login is shown. Sign out

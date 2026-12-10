@@ -1961,8 +1961,16 @@ static const CGFloat kDrawerWidthRatio = 0.62;
                 } else if (visible) {
                     [self2 callJS:@"notice" args:@[@"Không lưu được ảnh vừa tạo."]];
                 }
-            } else if (visible) {
-                [self2 callJS:@"notice" args:@[[NSString stringWithFormat:@"Không tạo được ảnh: %@", errorText ?: @"lỗi không rõ"]]];
+            } else {
+                // Keep the failure in the reply itself (a notice disappears and left the "preparing" line behind).
+                if (messageIndex < messages.count) {
+                    NSMutableDictionary *message = messages[messageIndex];
+                    NSString *old = [message[@"text"] isKindOfClass:[NSString class]] ? message[@"text"] : @"";
+                    message[@"text"] = [old stringByAppendingFormat:@"%@*Không tạo được ảnh: %@. Bấm Tạo lại để thử lần nữa.*", old.length ? @"\n\n" : @"", errorText ?: @"lỗi không rõ"];
+                    [ConversationStore saveConversation:conversation];
+                    if (visible && !self2.streaming) [self2 renderConversation];
+                }
+                if (visible) [self2 callJS:@"notice" args:@[@"Không tạo được ảnh"]];
             }
             if (next) next();
         }];

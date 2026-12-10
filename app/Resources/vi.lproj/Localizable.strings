@@ -483,3 +483,5 @@
 "github_open" = "Sao chép mã và mở GitHub";
 "github_ok_fmt" = "Đã đăng nhập GitHub: %@.";
 "github_failed_fmt" = "Đăng nhập GitHub không thành công (%@).";
+
+"acct_refresh" = "Làm mới";

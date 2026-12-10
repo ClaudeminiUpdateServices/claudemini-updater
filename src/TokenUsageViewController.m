@@ -29,6 +29,7 @@
     self.webView.navigationDelegate = self;
     [self.view addSubview:self.webView];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reload) name:kNotifThemeChanged object:nil];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refreshTapped)];
     [self reload];
 }
 
@@ -111,7 +112,7 @@
         @"rateTok": L(@"usage_rate_tok"), @"rateIn": L(@"usage_rate_in"), @"rateOut": L(@"usage_rate_out"), @"tokenWord": L(@"usage_token_word"),
         @"acctTitle": L(@"acct_title"), @"acctUsed": L(@"acct_used"), @"acctTotal": L(@"acct_total"), @"acctLeft": L(@"acct_left"),
         @"acctUnlimited": L(@"acct_unlimited"), @"acctLoading": L(@"acct_loading"), @"acctInvalid": L(@"acct_invalid"),
-        @"acctNone": L(@"acct_none"), @"acctNet": L(@"acct_net"), @"acctNoKey": L(@"acct_nokey"), @"acctUsd": L(@"acct_usd")
+        @"acctRefresh": L(@"acct_refresh"), @"acctNone": L(@"acct_none"), @"acctNet": L(@"acct_net"), @"acctNoKey": L(@"acct_nokey"), @"acctUsd": L(@"acct_usd")
     };
     NSDictionary *data = @{
         @"limits": [self limitsInfo],
@@ -152,7 +153,17 @@
     [self pushAccountResult];
 }
 
+// The refresh buttons (navigation bar and the one on the key card): all figures are read again, the page is drawn anew.
+- (void)refreshTapped {
+    [self reload];
+}
+
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))handler {
+    if ([action.request.URL.scheme isEqualToString:@"cmusage"]) {
+        handler(WKNavigationActionPolicyCancel);
+        dispatch_async(dispatch_get_main_queue(), ^{ [self reload]; });
+        return;
+    }
     handler(action.navigationType == WKNavigationTypeLinkActivated ? WKNavigationActionPolicyCancel : WKNavigationActionPolicyAllow);
 }
 
