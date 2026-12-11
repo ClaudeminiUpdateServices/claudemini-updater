@@ -630,7 +630,7 @@ static NSString *FontNames(NSData *data) {
     [s appendFormat:@"16 byte đầu: %@\n", HexHead(data, 16)];
     NSString *sig = SignatureDescription(data);
     if (sig) [s appendFormat:@"Chữ ký tệp: %@\n", sig];
-    NSString *font = FontNames(data);
+    NSString *font = [@[@"ttf", @"otf", @"ttc", @"woff", @"woff2"] containsObject:ext] && data.length <= 32u * 1024u * 1024u ? FontNames(data) : nil;
     if (font) [s appendFormat:@"%@\n", font];
     NSArray *dir = data.length <= kMaxContainerBytes ? ZipDirectory(data) : nil;
     if (dir) {

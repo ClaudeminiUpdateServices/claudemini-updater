@@ -1,5 +1,6 @@
 #import "AttachmentStore.h"
 #import "FileReader.h"
+#import "ArchiveReader.h"
 #import <UIKit/UIKit.h>
 #import <ImageIO/ImageIO.h>
 #import <AVFoundation/AVFoundation.h>
@@ -342,7 +343,7 @@ static BOOL WriteUTF8StringToPath(NSString *string, NSString *filePath) {
     NSString *ext = name.pathExtension.lowercaseString;
 
     BOOL scoped = [url startAccessingSecurityScopedResource];
-    if ([ext isEqualToString:@"zip"]) {
+    if ([ArchiveReader isArchiveExtension:ext]) {
         NSDictionary *attributes = [[NSFileManager defaultManager] attributesOfItemAtPath:url.path error:nil];
         unsigned long long zipBytes = [attributes[NSFileSize] unsignedLongLongValue];
         if (zipBytes > kMaxZipFileBytes) {
@@ -405,17 +406,17 @@ static BOOL WriteUTF8StringToPath(NSString *string, NSString *filePath) {
         return [self importOffice:data isPPTX:[ext isEqualToString:@"pptx"] name:name conversation:conversationId errorKey:errorKey];
     }
 
-    if ([ext isEqualToString:@"zip"]) {
+    // Archives: kept in the workspace, previewed with ArchiveCore (ZIP, 7z, TAR, GZ, BZ2, XZ, deb ...). Never reaches the generic readers.
+    if ([ArchiveReader isArchiveExtension:ext] || (ext.length == 0 && [ArchiveReader looksLikeArchive:data])) {
         if (data.length > kMaxZipFileBytes) { if (errorKey) *errorKey = @"att_err_too_large"; return nil; }
-        int zipError = OFFICE_OK;
-        char *rawText = office_zip_text(data.bytes, data.length, &zipError);
-        NSString *archiveText = rawText ? [NSString stringWithUTF8String:rawText] : nil;
-        if (rawText) free(rawText);
-        if (archiveText.length == 0) {
-            NSString *sizeStr = [NSByteCountFormatter stringFromByteCount:data.length countStyle:NSByteCountFormatterCountStyleFile];
-            archiveText = [NSString stringWithFormat:@"[Tệp ZIP đính kèm]\nTên: %@\nDung lượng: %@\nLưu ý: archive chứa nội dung nhị phân hoặc đã mã hóa, không trích xuất được văn bản. Người dùng đã gửi file này đính kèm.", name, sizeStr];
+        NSString *archiveText = nil;
+        @try {
+            NSString *stored = [ArchiveReader storeData:data name:name];
+            archiveText = [ArchiveReader previewForData:data name:name storedPath:stored];
+        } @catch (NSException *e) {
+            archiveText = [NSString stringWithFormat:@"[Tệp nén đính kèm: %@]\nKhông đọc được nội dung (%@).", name, e.reason ?: @"lỗi"];
         }
-        return [self saveText:archiveText name:[NSString stringWithFormat:@"%@ (nội dung ZIP)", name]
+        return [self saveText:archiveText name:[NSString stringWithFormat:@"%@ (nội dung nén)", name]
                  conversation:conversationId errorKey:errorKey];
     }
 

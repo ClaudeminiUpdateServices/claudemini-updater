@@ -1,3 +1,16 @@
+ClaudeMini 0.8.0-50 (beta): archives (ZIP, 7z, TAR ...) rewritten, no more crash
+- New own archive reader (ArchiveCore, plain C, written from the public format specs, every size and count checked): ZIP including ZIP64 and
+  stored / deflate / bzip2 / LZMA entries, 7z (LZMA, LZMA2, deflate, bzip2, copy; packed headers; solid blocks up to 160 MB), TAR with long
+  names, GZ, BZ2, XZ, TGZ / TBZ / TXZ and deb (ar). Not supported and said so in the reply: RAR, encrypted 7z / ZIP, 7z with BCJ / delta filters.
+- An attached archive is kept in the workspace (inbox/) and the chat gets a preview: listing (400 entries) and the text files inside, within
+  fixed budgets (1.2 MB total, 150 KB per file, 80 files). Nothing is read through the old paths that could blow up memory.
+- The crash on 7z / rar / other binaries: the font parser was run on every unknown file; it now runs only for font files. Archive import is
+  also wrapped so an error becomes a message, not a crash.
+- New AI tools: archive_list {path}, archive_read {path, entry, offset?, limit?}, archive_extract {path, to?, entry?} (asks first in "Ask"
+  mode; unsafe names such as ../ are skipped, at most 6000 files / 400 MB). The AI can unpack a 7z or ZIP itself and then use file_read.
+- Tested on Linux with ZIP, ZIP64, 7z (5 methods, packed and plain header), tar, tgz, tbz2, txz, gz, bz2, xz and deb files, plus 1500 deliberately
+  damaged files under AddressSanitizer: no memory errors. Not compiled for iOS here and not tested on a device (CI compiles it).
+
 ClaudeMini 0.8.0-49 (beta): image generation fix, refresh button for token info
 - Image generation on the nhubcode gateway no longer depends on one guessed model. The app now reads the gateway's own model list, tries the
   image models it finds (then gpt-image-1, dall-e-3, gemini image models) through /v1/images/generations and, for image-capable chat models

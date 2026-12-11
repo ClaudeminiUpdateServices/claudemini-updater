@@ -1,6 +1,7 @@
 #import "AgentTools.h"
 #import "ChoicePopupViewController.h"
 #import "AgentExtras.h"
+#import "ArchiveReader.h"
 #import "Strings.h"
 
 static NSString *const kModeKey = @"agentToolsMode";
@@ -139,6 +140,8 @@ static NSString *Trim(NSString *s) { return [s ?: @"" stringByTrimmingCharacters
         @"- file_delete {\"path\"}: delete a file or an empty folder.\n"
         @"- file_find {\"pattern\", \"path\"?}: find files whose name contains the pattern (* and ? allowed).\n"
         @"- file_grep {\"pattern\", \"path\"?, \"ignore_case\"?}: regular-expression search in text files.\n"
+        @"- archive_list {\"path\", \"filter\"?, \"offset\"?}: list a ZIP / 7z / TAR / TGZ / TBZ / TXZ / GZ / BZ2 / XZ / deb archive in the workspace (attachments are kept in inbox/). RAR cannot be opened.\n"
+        @"- archive_read {\"path\", \"entry\", \"offset\"?, \"limit\"?}: read one file inside an archive as text. archive_extract {\"path\", \"to\"?, \"entry\"?}: unpack the archive (or one file / folder of it) into the workspace, then use file_read / file_list on the result.\n"
         @"- web_fetch {\"url\"}: download a web page or text file and return its text (http / https only).\n"
         @"- todo_write {\"todos\": [{\"content\", \"status\": \"pending|in_progress|completed\"}]}: replace the to-do list of this chat; todo_list shows it.\n"
         @"- memory_save {\"name\", \"text\"}, memory_list {}, memory_delete {\"name\"}: long-term memory that is kept between chats.\n"
@@ -214,7 +217,7 @@ static NSString *Trim(NSString *s) { return [s ?: @"" stringByTrimmingCharacters
 #pragma mark - Running
 
 + (BOOL)needsApproval:(NSString *)name {
-    return [@[@"file_write", @"file_edit", @"file_delete"] containsObject:name] || [AgentExtras needsApproval:name];
+    return [@[@"file_write", @"file_edit", @"file_delete", @"archive_extract"] containsObject:name] || [AgentExtras needsApproval:name];
 }
 
 + (NSString *)describeCall:(NSDictionary *)call {
@@ -295,6 +298,9 @@ static NSString *Trim(NSString *s) { return [s ?: @"" stringByTrimmingCharacters
         if ([name isEqualToString:@"skill_list"]) return [self skillList];
         if ([name isEqualToString:@"skill_read"]) return [self skillRead:args];
         if ([name isEqualToString:@"skill_remove"]) return [self skillRemove:args];
+        if ([name isEqualToString:@"archive_list"]) return [ArchiveReader toolList:args];
+        if ([name isEqualToString:@"archive_read"]) return [ArchiveReader toolRead:args];
+        if ([name isEqualToString:@"archive_extract"]) return [ArchiveReader toolExtract:args];
         NSString *extra = [AgentExtras execute:name args:args conversation:cid];
         if (extra) return extra;
         return [NSString stringWithFormat:@"error: unknown tool '%@'", name];
